@@ -45,185 +45,198 @@ if (skyToggle) {
   window.addEventListener('pageshow', event => { if (event.persisted) enter(); });
 }
 
-/* The whole sky is one painting. The camera samples different portions of it;
-   only the lit matter moves around the fixed silhouettes. */
+/* The panorama's scroll transform stays independent of the ambient renderer.
+   The image remains sharp; WebGL paints only transparent changes to light. */
 (() => {
-  const canvas = document.querySelector('.inst-sky-render');
-  if (!canvas) return;
-  const body = document.body;
-  const sky = canvas.closest('.inst-sky');
-  const poster = canvas.previousElementSibling;
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const dims = new Float32Array(4);
-  const lights = new Float32Array(8);
-  // Positions in the unscaled 1024 × 1536 painting, recorded in texture space.
-  const cloudSites = [[.57,.39,.14],[.75,.55,.11],[.46,.64,.13],[.53,.81,.16],
-    [.35,.49,.10],[.60,.22,.12],[.69,.67,.12],[.58,.91,.11],[.39,.14,.10]];
-  const HUE_ASPECT = 2/3;
-  let gl, program, u, raf=0, ready=false, starting=false, lost=false, dirty=true;
-  let viewportDirty=true, previous=0, time=0, energy=1, slow=0, fallbackFrame=0;
-  let sw=0, sh=0, pageTravel=1, lastDrawnView=-1, cameraRevision=0;
-  const vertex = `
+  const canvas=document.querySelector('.inst-sky-render');
+  if(!canvas)return;
+  const body=document.body;
+  const frame=canvas.parentElement,poster=canvas.previousElementSibling;
+  const sky=frame.closest('.inst-sky');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const native=CSS.supports('animation-timeline','scroll(root block)');
+  if(native)sky.classList.add('inst-pan-native');
+  const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+  const lerp=(a,b,x)=>a+(b-a)*x;
+  const ramp=(x,a,b)=>{const z=clamp((x-a)/(b-a),0,1);return z*z*(3-2*z);};
+  let W=0,H=0,sw=0,sh=0,extent=0,anchors=[0,0,0],scrollFrame=0;
+  function pan(p){
+    return p<.54?lerp(anchors[0],anchors[1],p/.54):lerp(anchors[1],anchors[2],(p-.54)/.46);
+  }
+  function progress(){
+    const el=document.documentElement;
+    return reduced.matches?0:clamp(scrollY/Math.max(1,el.scrollHeight-el.clientHeight),0,1);
+  }
+  function scrollFallback(){
+    scrollFrame=0;
+    if(native||reduced.matches)return;
+    const p=progress();
+    frame.style.transform='translate3d('+pan(p)+'px,'+(-p*extent)+'px,0)';
+  }
+  function measure(){
+    sw=sky.clientWidth;sh=sky.clientHeight;
+    if(!sw||!sh)return;
+    const wide=sw/sh>1.18;
+    W=Math.max(sw*(wide?1.24:1),sh*1.4666667);H=W*1.5;extent=H-sh;
+    const focus=[.688,.529,.661];
+    anchors=wide?[0,-.28*(W-sw),-.56*(W-sw)]:
+      focus.map(x=>-clamp(x*W-sw*.60,0,W-sw));
+    sky.style.setProperty('--inst-world-w',W+'px');
+    sky.style.setProperty('--inst-world-h',H+'px');
+    for(let i=0;i<anchors.length;i++)sky.style.setProperty('--inst-x'+i,anchors[i]+'px');
+    sky.style.setProperty('--inst-travel',extent+'px');
+    sky.classList.add('inst-pan-ready');
+    if(reduced.matches)frame.style.removeProperty('transform');
+    else scrollFallback();
+  }
+  window.addEventListener('resize',measure,{passive:true});
+  window.addEventListener('pageshow',measure);
+  if(!native)window.addEventListener('scroll',()=>{
+    if(!scrollFrame&&!reduced.matches)scrollFrame=requestAnimationFrame(scrollFallback);
+  },{passive:true});
+  measure();
+
+  const vertex=`
     attribute vec2 vertex;
-    varying vec2 screen;
+    varying vec2 uv;
     void main(){
-      screen=vec2(vertex.x*.5+.5,.5-vertex.y*.5);
+      uv=vec2(vertex.x*.5+.5,.5-vertex.y*.5);
       gl_Position=vec4(vertex,0.,1.);
     }`;
-  const fragment = `
+  const fragment=`
     #ifdef GL_FRAGMENT_PRECISION_HIGH
     precision highp float;
     #else
     precision mediump float;
     #endif
-    varying vec2 screen;
+    varying vec2 uv;
     uniform sampler2D painting;
-    uniform vec4 camera, lights[2];
+    uniform vec4 activeClouds[2];
+    uniform vec4 plumeTime;
     uniform float time;
     const vec2 ratio=vec2(.6666667,1.);
-    const vec3 mainHole=vec3(.689,.184,.062);
+    const vec3 mainHole=vec3(.689,.184,.063);
     const vec3 smallHole=vec3(.774,.869,.009);
     mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
-    float luma(vec3 v){return dot(v,vec3(.22,.70,.08));}
-    vec3 sampleSky(vec2 p){return texture2D(painting,clamp(p,.001,.999)).rgb;}
-    vec3 orbit(vec2 p,vec3 center,float tilt,float depth,vec3 col) {
+    float lum(vec3 v){return dot(v,vec3(.22,.70,.08));}
+    vec3 tex(vec2 p){return texture2D(painting,clamp(p,.001,.999)).rgb;}
+    vec4 orbit(vec2 p,vec3 center,float angle,float tilt,vec3 base){
       vec2 d=(p-center.xy)*ratio;
-      if(abs(d.x)>center.z*5.2||abs(d.y)>center.z*2.2) return col;
-      float skyR=length(d)/center.z;
-      float guardBand=smoothstep(1.04,1.25,skyR);
-      if(guardBand<.001)return col;
-      vec2 plane=rot(tilt)*d;
-      plane.y/=depth;
+      if(abs(d.x)>center.z*4.6||abs(d.y)>center.z*1.7)return vec4(0.);
+      float q=length(d)/center.z;
+      if(q<1.03)return vec4(0.);
+      vec2 plane=rot(angle)*d;
+      plane.y/=tilt;
       float r=length(plane)/center.z;
-      if(r>4.9||r<.92)return col;
-      float angle=atan(plane.y,plane.x);
-      float weight=exp(-pow(abs(r-1.93)*.89,2.))*(1.-smoothstep(3.0,4.9,r))*guardBand;
-      float motion=angle-time*(.56+.19/(1.+r*r))+.76*r;
-      vec2 at=rot(-tilt)*vec2(cos(motion),sin(motion)*depth)*r*center.z;
-      vec3 filament=sampleSky(center.xy+at/ratio);
-      float glow=smoothstep(.09,.65,luma(filament));
-      float arc=pow(.5+.5*cos(motion*2.+r*2.1),6.);
-      float companion=pow(.5+.5*cos(motion*3.-r*3.1+1.4),6.);
-      float grain=.55+.45*sin(motion*8.+r*21.);
-      float where=smoothstep(.075,.49,luma(col));
-      float halo=.24+.76*where;
-      // Transport the texture tangentially, with two streams of hot material.
-      col=mix(col,col*.63+filament*.52,weight*halo*.72);
-      vec3 beam=mix(vec3(.37,.57,.88),vec3(1.,.65,.32),where);
-      col+=beam*weight*halo*(arc*(.13+.45*glow)+companion*.18*grain);
-      return col;
+      if(r>4.2||r<1.01)return vec4(0.);
+      float edge=smoothstep(1.03,1.32,q);
+      float belt=smoothstep(1.01,1.43,r)*(1.-smoothstep(2.8,4.2,r));
+      float ink=smoothstep(.08,.39,lum(base));
+      float mask=edge*belt*ink;
+      if(mask<.005)return vec4(0.);
+      // Differential transport, using filaments from the actual painting, not drawn rings.
+      float theta=atan(plane.y,plane.x);
+      float phase=theta-time*(.30+.095/(.44+r*r))+.73*log(r);
+      vec2 loc=rot(-angle)*vec2(cos(phase),sin(phase)*tilt)*r*center.z;
+      vec2 ahead=rot(-angle)*vec2(cos(phase+.19),sin(phase+.19)*tilt)*r*center.z;
+      vec3 a=tex(center.xy+loc/ratio),b=tex(center.xy+ahead/ratio);
+      float filament=clamp(lum(a)*1.31-lum(b)*.52,0.,.72);
+      vec3 chroma=mix(vec3(.54,.70,1.),vec3(1.,.76,.47),smoothstep(.23,.68,base.r));
+      vec3 color=base*(.70+.61*filament)+(.08+.49*filament)*chroma*ink;
+      return vec4(clamp(color,0.,1.),mask*.89);
     }
-    vec3 pulse(vec2 p,vec4 data,float dust) {
-      if(data.w<.001)return vec3(0.);
-      vec2 local=rot(-.23)*(p-data.xy);
-      local.y*=1.9;
-      float r=length(local);
-      if(r>data.z*1.9)return vec3(0.);
-      float lit=1.-smoothstep(data.z*.17,data.z*1.9,r);
-      vec3 tint=mix(vec3(.57,.69,1.),vec3(.93,.66,.39),data.y*.58);
-      return tint*lit*dust*data.w;
+    vec3 insideCloud(vec2 p,vec4 c,float age,float way,vec3 base){
+      if(c.w<.003)return vec3(0.);
+      vec2 d=(p-c.xy)*vec2(.77,1.);
+      d=rot(way)*d;
+      if(abs(d.x)>c.z*1.4||abs(d.y)>c.z*.78)return vec3(0.);
+      float y=d.y+.13*d.x+.027*sin(d.x*28.);
+      float where=(age-.40)*c.z*1.55;
+      float traveling=1.-smoothstep(c.z*.085,c.z*.88,abs(d.x-where));
+      float spill=1.-smoothstep(c.z*.07,c.z*.66,abs(y));
+      float l=lum(base);
+      float ridge=lum(tex(p+vec2(.004,-.005)));
+      float shade=lum(tex(p-vec2(.006,-.004)));
+      // Bright tissue and the edge of a fold receive the light; holes in the cloud do not.
+      float vein=smoothstep(.025,.23,l)*(.38+.62*smoothstep(.006,.083,abs(ridge-shade)));
+      float room=1.-smoothstep(.49,.91,l);
+      vec3 tint=mix(vec3(.47,.65,1.),vec3(1.,.70,.49),smoothstep(-.075,.22,base.r-base.b));
+      return tint*traveling*spill*vein*room*c.w;
     }
     void main(){
-      vec2 p=camera.xy+screen*camera.zw;
-      vec2 d=(p-mainHole.xy)*ratio,d2=(p-smallHole.xy)*ratio;
-      float shadow=length(d)/mainHole.z, shadow2=length(d2)/smallHole.z;
-      if(shadow<1.04||shadow2<1.04){
-        gl_FragColor=vec4(sampleSky(p),1.);return;
-      }
-      vec2 flow=vec2(sin(p.y*16.+time*.065)+sin(p.x*12.-time*.051)*.45,
-                     cos(p.x*18.-time*.049)+cos(p.y*13.+time*.052)*.5);
-      float distanceFromRings=smoothstep(3.0,5.4,shadow)*smoothstep(2.1,4.3,shadow2);
-      vec3 col=sampleSky(p+distanceFromRings*flow*vec2(.006,.0035));
-      col=orbit(p,mainHole,.16,.32,col);
-      col=orbit(p,smallHole,.42,.36,col);
-      float dust=smoothstep(.035,.45,luma(col));
-      float clear=smoothstep(1.04,1.48,shadow)*smoothstep(1.04,1.55,shadow2);
-      col+=(pulse(p,lights[0],dust)+pulse(p,lights[1],dust))*clear;
-      gl_FragColor=vec4(clamp(col,0.,1.),1.);
+      float shadow=length((uv-mainHole.xy)*ratio)/mainHole.z;
+      float shadow2=length((uv-smallHole.xy)*ratio)/smallHole.z;
+      if(shadow<1.035||shadow2<1.035){gl_FragColor=vec4(0.);return;}
+      vec3 base=tex(uv);
+      vec4 ring=orbit(uv,mainHole,.14,.34,base);
+      vec4 smallRing=orbit(uv,smallHole,.35,.38,base);
+      if(smallRing.a>ring.a)ring=smallRing;
+      vec3 lightning=(insideCloud(uv,activeClouds[0],plumeTime.x,plumeTime.z,base)
+                +insideCloud(uv,activeClouds[1],plumeTime.y,plumeTime.w,base))
+                *smoothstep(1.035,1.49,shadow)*smoothstep(1.035,1.55,shadow2);
+      float light=lum(lightning);
+      float alpha=clamp(max(ring.a,light*1.8),0.,.91);
+      if(alpha<.003){gl_FragColor=vec4(0.);return;}
+      vec3 shifted=mix(base,ring.rgb,ring.a/max(alpha,.001));
+      gl_FragColor=vec4(clamp(shifted+lightning/max(alpha,.001),0.,1.),alpha);
     }`;
-  const clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
-  const ease=(n)=>n*n*(3-2*n);
-  const interval=(x,a,b)=>ease(clamp((x-a)/(b-a),0,1));
-  const seed=n=>{const t=Math.sin(n*127.1+311.7)*43758.5453;return t-Math.floor(t);};
-  function aim() {
-    if(viewportDirty) {
-      sw=sky.clientWidth;sh=sky.clientHeight;
-      pageTravel=Math.max(1,document.documentElement.scrollHeight-sh);
-    }
-    if(!sw||!sh)return;
-    const viewY=reduced.matches?0:clamp(scrollY/pageTravel,0,1);
-    const wide=sw/sh>1.18;
-    const worldW=Math.max(sw*(wide?1.24:1),sh*2.20*HUE_ASPECT),worldH=worldW/HUE_ASPECT;
-    const dx=sw/worldW,dy=sh/worldH;
-    const focus=.688-.155*interval(viewY,.14,.60)+.128*interval(viewY,.69,1);
-    const left=wide?(1-dx)*.56*interval(viewY,.15,.98):clamp(focus-dx*.60,0,1-dx);
-    const top=clamp(viewY*(1-dy),0,1-dy);
-    dims.set([left,top,dx,dy]);
-    if(!ready||!canPlay()){
-      poster.style.setProperty('--mural-w',worldW.toFixed(2)+'px');
-      poster.style.setProperty('--mural-h',worldH.toFixed(2)+'px');
-      poster.style.setProperty('--mural-x',(-left*worldW).toFixed(2)+'px');
-      poster.style.setProperty('--mural-y',(-top*worldH).toFixed(2)+'px');
-    }
-    dirty=false;cameraRevision++;
+  const stormSites=[[.32,.173,.13,-.20],[.55,.324,.14,-.59],[.67,.409,.13,-.76],
+    [.76,.52,.10,-.71],[.49,.59,.16,.16],[.57,.70,.12,-.32],[.45,.82,.13,.25],[.66,.882,.12,-.58]];
+  const lights=new Float32Array(8), stages=new Float32Array(4);
+  let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0,movie=0,wall=0;
+  let sizeBias=1,slow=0,cloudCycle=-1,picks=[];
+  function choose(cycle){
+    const p=progress(), x=-pan(p)/W,y=p*extent/H,x2=x+sw/W,y2=y+sh/H;
+    const inside=stormSites.filter(v=>v[0]>=x-.04&&v[0]<=x2+.04&&v[1]>=y+.015&&v[1]<=y2-.021);
+    const pool=inside.length?inside:stormSites;
+    picks=[pool[cycle%pool.length],pool[(cycle+1)%pool.length]];
   }
-  function atmosphere(seconds) {
-    const center=dims[1]+dims[3]*.52;
-    const cycle=Math.floor(seconds/5),t=seconds-cycle*5;
-    const visible=cloudSites.filter(s=>s[1]>dims[1]+.045&&s[1]<dims[1]+dims[3]-.03&&s[0]>dims[0]+.022&&s[0]<dims[0]+dims[2]-.025);
-    const source=visible[cycle%visible.length]||[dims[0]+dims[2]*.62,center,.12];
-    const echo=visible[(cycle+1)%visible.length]||[dims[0]+dims[2]*.39,center+.065,.08];
-    const power=cycle%4===0?.64:.45+seed(cycle+31)*.14;
-    const spread=source[2]*(cycle%4===0?1.32:.86+seed(cycle+19)*.33);
-    const lit=power*interval(t,.1,.85)*(1-interval(t,1.21,3.80));
-    const after=(cycle%3===2?.13:.27)*interval(t,1.8,2.48)*(1-interval(t,2.78,4.5));
-    lights.set([source[0],source[1],spread,lit,echo[0],echo[1],echo[2]*.77,after]);
-    gl.uniform4fv(u.lights,lights);
+  function storm(){
+    const id=Math.floor(wall/5);
+    if(id!==cloudCycle){cloudCycle=id;choose(id);}
+    const now=wall-id*5,a=picks[0],b=picks[1];
+    const big=(id%3===0?.48:.34)*ramp(now,.12,.72)*(1-ramp(now,1.08,3.2));
+    const echo=.28*ramp(now,1.73,2.32)*(1-ramp(now,2.6,4.36));
+    lights.set([a[0],a[1],a[2],big,b[0],b[1],b[2]*.73,echo]);
+    stages.set([clamp((now-.22)/2.7,0,1),clamp((now-1.7)/2.4,0,1),a[3],b[3]]);
+    gl.uniform4fv(loc.lights,lights);gl.uniform4fv(loc.plume,stages);
   }
-  function size() {
-    const cap=(sw<680?238000:490000)*energy;
-    const factor=Math.min(1,Math.sqrt(cap/(sw*sh)),1280/sw);
-    canvas.width=Math.max(2,Math.floor(sw*factor));
-    canvas.height=Math.max(2,Math.floor(sh*factor));
+  function fit(){
+    const px=(sw<700?178000:405000)*sizeBias;
+    const w=Math.round(Math.sqrt(px/1.5));
+    canvas.width=w;canvas.height=Math.round(w*1.5);
     gl.viewport(0,0,canvas.width,canvas.height);
-    viewportDirty=false;
   }
-  function canPlay(){
-    return !lost&&!document.hidden&&!reduced.matches&&!body.classList.contains('sky-paused');
+  function playing(){
+    return !lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
   }
-  function frame(now){
+  function pulse(now){
     raf=0;
-    if(!canPlay()||!ready){previous=0;return;}
-    if(dirty)aim();
-    const moving=lastDrawnView!==cameraRevision;
-    if(!previous)previous=now-36;
-    const elapsed=now-previous;
-    if(moving||elapsed>=33||viewportDirty){
-      slow=elapsed>92?slow+1:Math.max(0,slow-1);
-      if(slow>7&&energy>.51){energy*=.76;viewportDirty=true;slow=0;}
-      if(viewportDirty)size();
-      time+=Math.min(elapsed,240)*.001;previous=now;
-      gl.uniform4fv(u.camera,dims);
-      gl.uniform1f(u.time,time%2400);
-      atmosphere(time);
+    if(!ready||!playing()){prev=0;return;}
+    if(!prev)prev=now-40;
+    const elapsed=now-prev;
+    if(elapsed>=38){
+      if(elapsed>125)slow++;else slow=Math.max(0,slow-1);
+      if(slow>=8&&sizeBias>.54){sizeBias*=.77;fit();slow=0;}
+      movie+=Math.min(elapsed,105)*.001;wall+=elapsed*.001;prev=now;
+      gl.uniform1f(loc.time,movie%2400);storm();
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-      lastDrawnView=cameraRevision;
       if(!body.classList.contains('sky-rendering'))body.classList.add('sky-rendering');
     }
-    raf=requestAnimationFrame(frame);
+    raf=requestAnimationFrame(pulse);
   }
-  function make(type,code){
-    const shader=gl.createShader(type);
-    gl.shaderSource(shader,code);gl.compileShader(shader);
-    return gl.getShaderParameter(shader,gl.COMPILE_STATUS)?shader:null;
+  function compile(type,s){
+    const q=gl.createShader(type);
+    gl.shaderSource(q,s);gl.compileShader(q);
+    return gl.getShaderParameter(q,gl.COMPILE_STATUS)?q:null;
   }
   function start(){
-    if(starting||ready||!canPlay())return;
+    if(starting||ready||!playing())return;
     starting=true;
     const url=getComputedStyle(poster).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
-    gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});
+    gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});
     if(!url||!gl)return;
-    const v=make(gl.VERTEX_SHADER,vertex),f=make(gl.FRAGMENT_SHADER,fragment);
+    const v=compile(gl.VERTEX_SHADER,vertex),f=compile(gl.FRAGMENT_SHADER,fragment);
     if(!v||!f)return;
     program=gl.createProgram();gl.attachShader(program,v);gl.attachShader(program,f);gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))return;
@@ -236,51 +249,35 @@ if (skyToggle) {
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
       const attr=gl.getAttribLocation(program,'vertex');
       gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
-      u={camera:gl.getUniformLocation(program,'camera'),time:gl.getUniformLocation(program,'time'),
-         lights:gl.getUniformLocation(program,'lights[0]')};
-      const tex=gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D,tex);
+      loc={time:gl.getUniformLocation(program,'time'),lights:gl.getUniformLocation(program,'activeClouds[0]'),
+        plume:gl.getUniformLocation(program,'plumeTime')};
+      const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
-      canvas.hidden=false;ready=true;dirty=true;wake();
+      fit();canvas.hidden=false;ready=true;wake();
     };
     img.src=url;
   }
-  function refresh(){
-    dirty=true;
-    if((!ready||!canPlay())&&!fallbackFrame){
-      fallbackFrame=requestAnimationFrame(()=>{
-        fallbackFrame=0;aim();
-        // A scroll while paused shows the still mural at the new position.
-        if(!canPlay())body.classList.remove('sky-rendering');
-      });
-    }
-  }
   function wake(){
-    if(!canPlay()){
+    if(!playing()){
       if(raf)cancelAnimationFrame(raf);
-      raf=0;previous=0;refresh();return;
+      raf=0;prev=0;
+      if(reduced.matches||lost)body.classList.remove('sky-rendering');
+      return;
     }
     if(!ready)start();
-    else if(!raf)raf=requestAnimationFrame(frame);
+    else if(!raf)raf=requestAnimationFrame(pulse);
   }
-  canvas.addEventListener('webglcontextlost',e=>{
-    e.preventDefault();lost=true;body.classList.remove('sky-rendering');wake();
-  });
-  canvas.addEventListener('webglcontextrestored',()=>{
-    lost=false;ready=false;starting=false;viewportDirty=true;wake();
-  });
-  window.addEventListener('scroll',refresh,{passive:true});
-  window.addEventListener('resize',()=>{viewportDirty=true;refresh();},{passive:true});
-  window.addEventListener('pageshow',()=>{viewportDirty=true;refresh();wake();});
-  window.addEventListener('load',()=>{viewportDirty=true;refresh();wake();},{once:true});
+  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;wake();});
+  canvas.addEventListener('webglcontextrestored',()=>{lost=false;ready=false;starting=false;wake();});
+  window.addEventListener('resize',()=>{if(ready)fit();cloudCycle=-1;},{passive:true});
+  window.addEventListener('pageshow',wake);
   document.addEventListener('visibilitychange',wake);
   document.querySelector('.inst-sky-toggle')?.addEventListener('click',wake);
-  reduced.addEventListener('change',wake);
-  refresh();
-  if('requestIdleCallback' in window)requestIdleCallback(wake,{timeout:800});
-  else setTimeout(wake,240);
+  reduced.addEventListener('change',()=>{measure();wake();});
+  if('requestIdleCallback' in window)requestIdleCallback(wake,{timeout:850});
+  else setTimeout(wake,260);
 })();

@@ -114,8 +114,29 @@
   width:100%;
   height:100%;
 }
+.inst-pan-ready .inst-sky-frame{
+  inset:0 auto auto 0;
+  width:var(--inst-world-w);
+  height:var(--inst-world-h);
+  transform:translate3d(var(--inst-x0),0,0);
+  will-change:transform;
+}
+.institution .inst-pan-ready .inst-sky-art{background-size:100% 100%;background-position:0 0}
+@supports(animation-timeline:scroll(root block)){
+  @media(prefers-reduced-motion:no-preference){
+    .institution .inst-pan-native .inst-sky-frame{
+      animation:inst-pan-sky auto linear both;
+      animation-timeline:scroll(root block);
+    }
+  }
+}
+@keyframes inst-pan-sky{
+  0%{transform:translate3d(var(--inst-x0),0,0)}
+  54%{transform:translate3d(var(--inst-x1),calc(var(--inst-travel)*-.54),0)}
+  100%{transform:translate3d(var(--inst-x2),calc(var(--inst-travel)*-1),0)}
+}
 .inst-sky-art{
-  background-image:url("ceu-continuo.webp");
+  background-image:url("ceu-fluido.webp");
   background-repeat:no-repeat;
   background-size:var(--mural-w,max(124vw,152svh)) var(--mural-h,auto);
   background-position:var(--mural-x,0px) var(--mural-y,0px);
@@ -124,13 +145,13 @@
 .institution.sky-rendering .inst-sky-render{opacity:1}
 .inst-sky-shade{
   background:
-    linear-gradient(90deg,#02050d9c 0%,#02050d80 34%,#02050d20 62%,#02050d42),
+    linear-gradient(90deg,#02050d8c 0%,#02050d75 34%,#02050d20 62%,#02050d42),
     linear-gradient(0deg,#02050d50,transparent 36%,transparent 79%,#02050d44);
 }
 .institution .site-header{
-  background:linear-gradient(180deg,#02050dc4,#02050d60);
   border-color:#a4d9ff32;
-  backdrop-filter:blur(7px);
+  backdrop-filter:none;
+  background:linear-gradient(180deg,#02050de2,#02050db0);
 }
 .institution .institution-hero{background:transparent;isolation:auto}
 .institution .site-footer{background:linear-gradient(180deg,#02050d08,#02050d93)}
@@ -165,7 +186,6 @@
 }
 .institution.sky-ready .institute-emblem{animation:inst-float 96s ease-in-out infinite}
 .institution.sky-ready.sky-enter .institute-emblem img{animation:inst-materialize 2.5s cubic-bezier(.2,.7,.28,1) both}
-.institution.sky-paused .inst-sky *,
 .institution.sky-paused .institute-emblem{animation-play-state:paused}
 
 @keyframes inst-float{0%,100%{left:0;top:0}45%{left:7px;top:-9px}73%{left:3px;top:-3px}}

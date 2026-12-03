@@ -84,7 +84,7 @@ if (aurora / "index.html").is_file():
     shutil.copy2(ROOT / "deploy" / "alfa-omega-gelo.ico", output / "favicon.ico")
     institutional_assets = (
         "instituicao.css", "instituicao.js", "emblema-alfa-omega.webp",
-        "ceu-continuo.webp",
+        "ceu-fluido.webp",
     )
     entry = output / "index.html"
     entry_html = entry.read_text(encoding="utf-8")
