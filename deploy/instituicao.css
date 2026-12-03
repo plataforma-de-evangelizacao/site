@@ -5,9 +5,9 @@
   --inst-gold:#f0cf96;
   --inst-line:#294259;
   --inst-panel:#0b172a;
-  background:#070e1c;
+  background:#03070f;
+  isolation:isolate;
 }
-.institution .site-header{background:#080f1e}
 .institution .brand img{border-radius:7px}
 .institution-nav{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.55rem 1.2rem}
 .institution-nav a{font-weight:650;text-underline-offset:.3em}
@@ -19,7 +19,7 @@
 .institution .section-block{padding:clamp(52px,8vw,100px) 0}
 .institution .eyebrow{color:var(--inst-gold)}
 .institute-hero-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,5vw,64px);align-items:center;min-height:590px;padding-block:clamp(52px,7vw,100px)}
-.institution .institution-hero{background:radial-gradient(ellipse at 74% 44%,#17385a 0,transparent 54%),linear-gradient(145deg,#081122,#080e1b 70%);text-align:left}
+.institution .institution-hero{text-align:left}
 .institution .institution-hero h1{margin:1rem 0 .85rem;font-size:clamp(3.2rem,7.8vw,6.5rem);line-height:1.075;letter-spacing:-.07em}
 .institution .institution-hero h1 em{color:var(--inst-blue);font-style:normal}
 .institute-lede{font-size:clamp(1.1rem,2.5vw,1.45rem);color:var(--inst-ink);font-weight:650;max-width:35ch}
@@ -40,7 +40,7 @@
 .institute-about,.institute-support,.institute-account-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.86fr);gap:clamp(24px,6vw,76px);align-items:start}
 .institute-about p,.institute-support p,.institute-account p,.institute-card p,.institute-values p{color:var(--inst-muted);line-height:1.65}
 .institute-about .institute-byline{font-size:.85rem;color:var(--inst-gold);margin-top:1.2rem}
-.institute-values{padding:clamp(20px,3vw,34px);background:linear-gradient(145deg,#102238,#0b172a);border:1px solid var(--inst-line);border-radius:18px}
+.institute-values{padding:clamp(20px,3vw,34px);background:linear-gradient(145deg,#06101bd9,#050912a8);border:1px solid var(--inst-line);border-radius:18px}
 .institute-values>div{padding:.75rem 0;border-top:1px solid var(--inst-line)}
 .institute-values>div:last-child{padding-bottom:0}
 .institute-values>div p{font-size:.93rem;margin:.25rem 0 0}
@@ -49,7 +49,7 @@
 .institute-initiative-group>h3{margin:0;font-size:clamp(1.2rem,3vw,1.7rem);color:var(--inst-ink)}
 .institute-initiative-group>p{margin:.45rem 0;color:var(--inst-muted);line-height:1.55}
 .institute-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:1rem}
-.institute-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(18px,3vw,28px);border:1px solid var(--inst-line);border-radius:17px;background:linear-gradient(155deg,#19314b70,#0b172a55 76%)}
+.institute-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(18px,3vw,28px);border:1px solid var(--inst-line);border-radius:17px;background:linear-gradient(155deg,#07101bbb,#05091278 76%)}
 .institute-card:hover{border-color:#5589aa}
 .institute-card h4{margin:.85rem 0 .2rem;font-size:clamp(1.12rem,2.35vw,1.48rem);line-height:1.25}
 .institute-card p{margin:.4rem 0 1.25rem;font-size:.95rem}
@@ -60,12 +60,12 @@
 .institute-status.live{color:#b8f7dd;background:#122c30;border-color:#2a5355}
 .institute-support-copy .button{margin-top:1rem}
 .institute-support-options{display:grid;gap:12px}
-.institute-support-options article{display:flex;align-items:flex-start;gap:.85rem;padding:clamp(16px,3vw,24px);border:1px solid var(--inst-line);border-radius:15px;background:var(--inst-panel)}
+.institute-support-options article{display:flex;align-items:flex-start;gap:.85rem;padding:clamp(16px,3vw,24px);border:1px solid var(--inst-line);border-radius:15px;background:#06101bad}
 .institute-support-options .icon{flex:none}
 .institute-support-options h3{margin:0;font-size:1.1rem}
 .institute-support-options p{margin:.36rem 0 0;font-size:.93rem}
 .institute-support-options .institute-footnote{color:var(--inst-gold);font-size:.8rem}
-.institute-account{background:#0e1c30;border-top:1px solid var(--inst-line)}
+.institute-account{background:transparent;border-top:1px solid var(--inst-line)}
 .institute-account-grid{align-items:center}
 .institute-account-grid p:first-child{margin-top:0}
 @media(max-width:900px){
@@ -83,21 +83,6 @@
  .institute-shortcuts a{padding:9px 0}
 }
 
-/* Céu vivo: fundo responsivo e integração visual do emblema. */
-
-.institution .institution-hero{
-background-color:#060a15;
-background-image:linear-gradient(180deg,transparent 70%,#080e1b12 85%,#080e1b65 100%),url('ceu-vivo-718a110650f4.webp');
-background-size:cover;background-position:center 12%;
-}
-@media(max-width: 760px){
-.institution .institution-hero{
-background-image:linear-gradient(180deg,#060a1540 0%,#060a15b5 24%,#060a15 53%,#060a15e8 58%,#060a1515 79%,#080e1b35 100%),url('ceu-vivo-718a110650f4.webp'),url('ceu-vivo-718a110650f4.webp');
-background-size:100% 100%,auto 55%,auto 62%;
-background-position:center, left top, right bottom;
-background-repeat:no-repeat;
-}
-}
 /* The original emblem stays a separate, accessible image at its original geometry. */
 .institution .institution-hero .institute-emblem{
   isolation:auto;
@@ -124,4 +109,141 @@ background-repeat:no-repeat;
   border-radius:0;
   background:url("poeira-emergente-015c4dc4e007.svg") center / 100% 100% no-repeat;
   mix-blend-mode:screen;
+}
+
+
+/* A single, viewport-pinned set: the page scrolls, the sky does not.
+   The image provides the static fallback, even without scripting. */
+.inst-sky{
+  position:fixed;
+  inset:0;
+  z-index:-1;
+  overflow:hidden;
+  pointer-events:none;
+  background:radial-gradient(ellipse at 54% 57%,#0b1a2c,#03070f 75%);
+}
+.inst-sky-frame{
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:max(107vw,190svh);
+  aspect-ratio:1672 / 941;
+  transform:translate(-50%,-50%);
+}
+.inst-sky-art,.inst-sky-lights,.inst-sky-shade,.inst-sky-stars,.inst-constellations{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+.inst-sky-art{background:url("ceu-vivo-718a110650f4.webp") center / 100% 100% no-repeat}
+.inst-sky-shade{
+  background:
+    linear-gradient(90deg,#02050de3 0%,#02050d85 34%,#02050d27 74%,#02050d53),
+    linear-gradient(0deg,#02050d6e,transparent 36%,transparent 79%,#02050d44);
+}
+.inst-sky-stars{
+  inset:-3%;
+  width:106%;
+  height:106%;
+  opacity:.35;
+  background-image:
+    radial-gradient(1px 1px at 11% 23%,#d8ecff 50%,transparent 100%),
+    radial-gradient(1px 1px at 67% 40%,#b5d9ff 50%,transparent 100%),
+    radial-gradient(1.25px 1.25px at 38% 71%,#deebff 40%,transparent 100%),
+    radial-gradient(1px 1px at 83% 82%,#ffedcd 50%,transparent 100%),
+    radial-gradient(.85px .85px at 15% 96%,#e2f1ff 50%,transparent 100%);
+  background-size:193px 167px,263px 239px,334px 247px,277px 289px,219px 173px;
+}
+.inst-constellations{opacity:.46}
+.inst-sky-nova,.inst-sky-galaxy{transform-box:fill-box;transform-origin:center}
+.inst-sky-nova{opacity:.24}
+.inst-sky-galaxy{opacity:.32}
+.inst-sky-disk{stroke-dasharray:19 81;opacity:.36}
+.inst-sky-disk-fine{stroke-dasharray:8 25.333;opacity:.37}
+.inst-sky-dust{stroke-dasharray:.12 4.88;opacity:.3}
+.institution .site-header{
+  background:linear-gradient(180deg,#02050dc4,#02050d60);
+  border-color:#a4d9ff32;
+  backdrop-filter:blur(7px);
+}
+.institution .institution-hero{background:transparent;isolation:auto}
+.institution .site-footer{background:linear-gradient(180deg,#02050d08,#02050d93)}
+.institution .institution-hero .hero-kicker{background:#0207108a}
+.institution .institution-hero .button-secondary{background:#050b16b0}
+.institution .institute-shortcuts a:hover{background:#07111ca8}
+.institution .site-header a,.institution main h1,.institution main h2,
+.institution main p,.institution .institute-shortcuts{
+  text-shadow:0 1px 2px #02050d,0 2px 16px #02050de0;
+}
+.inst-sky-toggle{
+  position:absolute;
+  right:max(20px,calc((100% - 1200px) / 2));
+  bottom:4px;
+  display:inline-flex;
+  align-items:center;
+  gap:.5rem;
+  min-height:32px;
+  padding:.1rem .5rem;
+  color:var(--inst-ink);
+  background:#03080f99;
+  border:1px solid #a4d9ff4c;
+  border-radius:99px;
+  font-size:.73rem;
+}
+.inst-sky-toggle[hidden]{display:none}
+.inst-sky-toggle:hover{border-color:var(--inst-blue)}
+.inst-sky-toggle:focus-visible{outline:2px solid var(--inst-blue);outline-offset:3px}
+.inst-sky-toggle-icon{width:.53rem;height:.68rem;border-inline:2px solid;display:inline-block}
+.inst-sky-toggle.is-paused .inst-sky-toggle-icon{
+  width:0;height:0;border:solid transparent;border-width:.33rem 0 .33rem .48rem;border-left-color:currentColor;
+}
+.institution.sky-ready .inst-sky-frame{animation:inst-camera 56s ease-in-out infinite alternate}
+.institution.sky-ready .inst-sky-stars{animation:inst-stars 29s ease-in-out infinite alternate}
+.institution.sky-ready .inst-constellations{animation:inst-constellations 35s ease-in-out infinite alternate}
+.institution.sky-ready .inst-sky-nova{animation:inst-nova 17s ease-in-out infinite}
+.institution.sky-ready .inst-sky-galaxy{animation:inst-galaxy 37s ease-in-out infinite alternate}
+.institution.sky-ready .inst-sky-disk{animation:inst-orbit 13s linear infinite}
+.institution.sky-ready .inst-sky-disk-fine{animation-duration:20s;animation-direction:reverse}
+.institution.sky-ready .inst-sky-dust{animation:inst-dust 28s linear infinite}
+.institution.sky-ready.sky-enter .institute-emblem img{animation:inst-materialize 2.5s cubic-bezier(.2,.7,.28,1) both}
+.institution.sky-ready.sky-enter .institute-emblem::before,
+.institution.sky-ready.sky-enter .institute-emblem::after{animation:inst-ember 2.8s ease-out both}
+.institution.sky-paused .inst-sky *{animation-play-state:paused}
+.institution.sky-paused .institute-emblem img,
+.institution.sky-paused .institute-emblem::before,
+.institution.sky-paused .institute-emblem::after{animation:none}
+@keyframes inst-camera{from{transform:translate(-50%,-50%) scale(1)}to{transform:translate(-51%,-49%) scale(1.055)}}
+@keyframes inst-stars{from{transform:translate(-1%,-1%);opacity:.24}to{transform:translate(2%,1%);opacity:.7}}
+@keyframes inst-constellations{from{opacity:.32;transform:translateY(-3px)}to{opacity:.61;transform:translateY(3px)}}
+@keyframes inst-nova{0%,100%{opacity:.12;transform:scale(.8)}38%{opacity:.66;transform:scale(1.12)}70%{opacity:.29}}
+@keyframes inst-galaxy{from{opacity:.24;transform:rotate(-16deg) scale(.84)}to{opacity:.52;transform:rotate(23deg) scale(1.22)}}
+@keyframes inst-orbit{to{stroke-dashoffset:-100}}
+@keyframes inst-dust{from{opacity:.22}50%{opacity:.53}to{opacity:.22;stroke-dashoffset:-20}}
+@keyframes inst-materialize{
+  0%{opacity:0;transform:translateY(9px) scale(.93)}
+  22%{opacity:.08}
+  61%{opacity:.67}
+  100%{opacity:1;transform:none}
+}
+@keyframes inst-ember{0%{opacity:0;transform:scale(.86)}38%{opacity:.7}100%{opacity:1;transform:none}}
+@media(max-aspect-ratio:6/7){
+  .inst-sky-frame{top:60%;width:110vw;aspect-ratio:.75;mask-image:linear-gradient(180deg,transparent,#000 15%,#000 89%,transparent)}
+  .inst-sky-shade{
+    background:linear-gradient(90deg,#02050d99,#02050d38 67%,#02050d78),
+      linear-gradient(180deg,#02050d32,#02050d08 37%,#02050d25 77%,#02050d73);
+  }
+  .inst-sky-stars,.institution.sky-ready .inst-sky-stars{z-index:1}
+}
+@media(max-width:670px){
+  .institute-hero-grid{padding-bottom:51px}
+  .inst-sky-toggle{bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  .institution,.institution *{scroll-behavior:auto!important}
+  .institution.sky-ready .inst-sky *,
+  .institution.sky-ready.sky-enter .institute-emblem img,
+  .institution.sky-ready.sky-enter .institute-emblem::before,
+  .institution.sky-ready.sky-enter .institute-emblem::after{animation:none}
+  .inst-sky-toggle{display:none}
 }
