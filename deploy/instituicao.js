@@ -185,8 +185,8 @@ if (skyToggle) {
       float amber=exp(-((p.y-arch)*(p.y-arch)*225.))*.44+exp(-((p.y-lower)*(p.y-lower)*70.56))*.66;
       float support=max(blue*.96,amber*.80);
       density=smoothstep(.32,.65,n)*support;
-      float fold=exp(-abs(n-.492+(knots-.48)*.045)*31.)*smoothstep(.22,.79,support);
-      float scatterFold=pow(fold,2.)*(.36+.64*knots);
+      float fold=exp(-abs(n-.492+(knots-.48)*.085)*25.)*smoothstep(.22,.82,support)*(0.56+0.44*knots);
+      float scatterFold=pow(fold,2.)*(.32+.68*knots);
       float filigree=pow(max(0.,1.-abs(noise(d*2.7)-.46)*2.1),10.)*density;
       float attenuation=1.-smoothstep(.63,.76,n)*.58;
       vec3 cobalt=vec3(.031,.125,.266);
@@ -214,15 +214,15 @@ if (skyToggle) {
       float lensR=length(vec2(q.x,q.y*(.83+.16*smoothstep(-.45,.65,q.y))));
       float rear=exp(-abs(lensR-1.12)*13.5)*(1.-silhouette);
       rear*=.38+.62*(1.-smoothstep(-.55,.30,q.y));
-      float ray=exp(-abs(lensR-1.035)*57.)*(1.-silhouette)*.39;
-      float arcGrain=.72+.28*sin(a*5.3-time*.38+q.x*8.);
+      float ray=exp(-abs(lensR-1.035)*49.)*(1.-silhouette)*.31;
+      float arcGrain=.66+.34*smoothstep(.10,.85,eddies);
       // Front crossing is part of the disk, not an oscillation of the shadow.
       float curve=.24-.064*q.x*q.x;
       float dy=q.y-curve;
       float front=exp(-(dy*dy*320.))*
         (1.-smoothstep(.26,2.72,abs(q.x)))*(.69+.31*sin(q.x*15.-time*.69+dy*12.));
       float doppler=.64+.36*(1.-smoothstep(-1.75,1.67,q.x));
-      float emission=(sheet*.94+rear*arcGrain*.88+ray+front*.72)*doppler;
+      float emission=(sheet*.97+rear*arcGrain*.72+ray+front*.77)*doppler;
       vec3 gold=mix(vec3(.83,.22,.05),vec3(1.0,.79,.49),clamp(emission*1.12,0.,1.));
       vec3 dark=col*(1.-silhouette*intensity*.98);
       return dark+gold*emission*intensity;
@@ -276,7 +276,7 @@ if (skyToggle) {
   let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0;
   let movie=clockOrigin%1800,wall=clockOrigin;
   let sizeBias=1,slow=0,resizePending=false,software=false,detail=1;
-  let unusable=0,staticSky=false;
+  let unusable=0,staticSky=false,scrolling=false,settleTimer=0;
   // Time-derived variants retain their state on reload. Independent clocks mean
   // a newborn and an old remnant can be visible at once, not a shared sequence.
   function rand(n,s){
@@ -307,7 +307,7 @@ if (skyToggle) {
   }
   function fit(){
     const aspect=sw/Math.max(1,sh);
-    const px=Math.min(sw*sh,sw<700?340000:645000)*sizeBias;
+    const px=Math.min(sw*sh,sw<700?225000:475000)*sizeBias;
     canvas.width=Math.max(1,Math.round(Math.sqrt(px*aspect)));
     canvas.height=Math.max(1,Math.round(canvas.width/aspect));
     gl.viewport(0,0,canvas.width,canvas.height);
@@ -328,14 +328,14 @@ if (skyToggle) {
     body.classList.remove('sky-rendering');
   }
   function playing(){
-    return !staticSky&&!lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
+    return !scrolling&&!staticSky&&!lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
   }
   function pulse(now){
     raf=0;
     if(!ready||!playing()){prev=0;return;}
     if(!prev)prev=now-40;
     const elapsed=now-prev;
-    if(elapsed>=38){
+    if(elapsed>=47){
       if(elapsed>83)slow++;else slow=Math.max(0,slow-1);
       if(slow>=7&&sizeBias>.20){
         sizeBias*=.76;detail=sizeBias>.60?1:(sizeBias>.35?.49:.19);
@@ -393,20 +393,38 @@ if (skyToggle) {
   canvas.addEventListener('webglcontextrestored',()=>{lost=false;ready=false;starting=false;wake();});
   let frozenFrame=0;
   const frozenView=()=>{
-    if(!ready||staticSky||lost||playing()||reduced.matches||document.hidden||frozenFrame)return;
+    if(!ready||scrolling||staticSky||lost||playing()||reduced.matches||document.hidden||frozenFrame)return;
     frozenFrame=requestAnimationFrame(()=>{
       frozenFrame=0;
-      if(!ready||staticSky||lost||playing()||reduced.matches||document.hidden)return;
+      if(!ready||scrolling||staticSky||lost||playing()||reduced.matches||document.hidden)return;
       if(resizePending){resizePending=false;fit();}
       drawVisible();
     });
   };
-  window.addEventListener('scroll',frozenView,{passive:true});
+  // Leave the main thread and GPU to scrolling. The last drawn sky stays
+  // visible; update the framing once scrolling settles, then resume the clock.
+  window.addEventListener('scroll',()=>{
+    if(staticSky||reduced.matches||document.hidden)return;
+    scrolling=true;
+    if(raf)cancelAnimationFrame(raf);
+    if(frozenFrame)cancelAnimationFrame(frozenFrame);
+    raf=0;frozenFrame=0;prev=0;
+    clearTimeout(settleTimer);
+    settleTimer=setTimeout(()=>{
+      scrolling=false;
+      wake();
+      frozenView();
+    },180);
+  },{passive:true});
   window.addEventListener('resize',()=>{if(ready){resizePending=true;wake();frozenView();}},{passive:true});
   window.addEventListener('pageshow',wake);
   document.addEventListener('visibilitychange',wake);
   document.querySelector('.inst-sky-toggle')?.addEventListener('click',wake);
   reduced.addEventListener('change',()=>{measure();wake();});
-  if('requestIdleCallback' in window)requestIdleCallback(wake,{timeout:850});
-  else setTimeout(wake,260);
+  const startAfterContent=()=>{
+    if('requestIdleCallback' in window)requestIdleCallback(wake,{timeout:1900});
+    else setTimeout(wake,350);
+  };
+  if(document.readyState==='complete')startAfterContent();
+  else window.addEventListener('load',startAfterContent,{once:true});
 })();
