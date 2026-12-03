@@ -36,6 +36,12 @@ if (aurora / "index.html").is_file():
         html = html.replace('href="index.html"', 'href="plataforma.html"')
         html = html.replace('href="index.html#', 'href="plataforma.html#')
         if name == "index.html":
+            hero_content = '<div class="container hero-content">'
+            if hero_content not in html:
+                raise RuntimeError("Abertura da Plataforma não encontrada")
+            institution_return = ('<a class="button button-secondary" href="./" '
+                                  'id="voltar-instituicao">Voltar à Instituição Alfa e Ômega</a>')
+            html = html.replace(hero_content, hero_content + institution_return, 1)
             html = html.replace('<nav aria-label="Informações da plataforma">', '<nav aria-label="Informações da plataforma"><a href="./">Instituição Alfa e Ômega</a>', 1)
             html = html.replace("</head>", '<script defer src="assets/legacy-links.js"></script></head>', 1)
         target = "plataforma.html" if name == "index.html" else name
