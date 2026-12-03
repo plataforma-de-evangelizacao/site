@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 550">
+<defs>
+  <linearGradient id="mist" x1="0" y1="1" x2="1" y2="0" gradientUnits="objectBoundingBox">
+    <stop stop-color="#3f7bbb" stop-opacity="0"/>
+    <stop offset=".27" stop-color="#9ec9e7" stop-opacity=".5"/>
+    <stop offset=".48" stop-color="#b3d6e7" stop-opacity=".4"/>
+    <stop offset=".72" stop-color="#87b8e4" stop-opacity=".21"/>
+    <stop offset="1" stop-color="#c8b399" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="soft" x="-.2" y="-.3" width="1.4" height="1.6" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".022 .082" numOctaves="3" seed="17" result="grain"/>
+    <feDisplacementMap in="SourceGraphic" in2="grain" xChannelSelector="R" yChannelSelector="G" scale="30"/>
+    <feGaussianBlur stdDeviation="4.2"/>
+  </filter>
+</defs>
+<g fill="none" stroke="url(#mist)" stroke-linecap="round" filter="url(#soft)">
+  <path d="M17 519 C105 483 148 456 197 454 S292 465 356 432 S469 373 570 375" stroke-width="22" opacity=".64"/>
+  <path d="M10 526 C115 521 156 471 226 474 S321 479 380 448 S478 406 585 380" stroke-width="9" opacity=".7"/>
+  <path d="M43 500 C102 502 171 437 229 447 S341 438 373 417 S467 387 534 387" stroke-width="6" opacity=".51"/>
+</g>
+</svg>

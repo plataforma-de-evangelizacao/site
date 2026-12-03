@@ -82,7 +82,10 @@ if (aurora / "index.html").is_file():
         html = re.sub(r"</head>", page_icons + "</head>", html, count=1, flags=re.IGNORECASE)
         target.write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "alfa-omega-gelo.ico", output / "favicon.ico")
-    institutional_assets = ("instituicao.css", "instituicao.js", "emblema-alfa-omega.webp")
+    institutional_assets = (
+        "instituicao.css", "instituicao.js", "emblema-alfa-omega.webp",
+        "ceu-vivo-718a110650f4.webp", "poeira-emergente-015c4dc4e007.svg",
+    )
     entry = output / "index.html"
     entry_html = entry.read_text(encoding="utf-8")
     for name in institutional_assets:

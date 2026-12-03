@@ -82,3 +82,46 @@
  .institute-shortcuts{grid-template-columns:1fr;gap:2px}
  .institute-shortcuts a{padding:9px 0}
 }
+
+/* Céu vivo: fundo responsivo e integração visual do emblema. */
+
+.institution .institution-hero{
+background-color:#060a15;
+background-image:linear-gradient(180deg,transparent 70%,#080e1b12 85%,#080e1b65 100%),url('ceu-vivo-718a110650f4.webp');
+background-size:cover;background-position:center 12%;
+}
+@media(max-width: 760px){
+.institution .institution-hero{
+background-image:linear-gradient(180deg,#060a1540 0%,#060a15b5 24%,#060a15 53%,#060a15e8 58%,#060a1515 79%,#080e1b35 100%),url('ceu-vivo-718a110650f4.webp'),url('ceu-vivo-718a110650f4.webp');
+background-size:100% 100%,auto 55%,auto 62%;
+background-position:center, left top, right bottom;
+background-repeat:no-repeat;
+}
+}
+/* The original emblem stays a separate, accessible image at its original geometry. */
+.institution .institution-hero .institute-emblem{
+  isolation:auto;
+}
+.institution .institution-hero .institute-emblem::before{
+  inset:-10%;
+  border:0;
+  box-shadow:none;
+  background:radial-gradient(ellipse at 54% 66%,#4391cf19 0%,#277fcb12 42%,transparent 68%);
+  mix-blend-mode:screen;
+}
+.institution .institution-hero .institute-emblem img{
+  position:relative;
+  mix-blend-mode:screen;
+  filter:drop-shadow(0 0 9px #5baaff51);
+  mask-image:
+    radial-gradient(ellipse at center,#000 54%,#000b 63%,transparent 74%),
+    linear-gradient(153deg,#000 61%,#000f 68%,#0008 76%,#0002 93%,transparent 100%);
+  mask-composite:intersect;
+}
+.institution .institution-hero .institute-emblem::after{
+  inset:-9% -15% -10%;
+  border:0;
+  border-radius:0;
+  background:url("poeira-emergente-015c4dc4e007.svg") center / 100% 100% no-repeat;
+  mix-blend-mode:screen;
+}
