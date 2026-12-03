@@ -141,12 +141,15 @@ if (skyToggle) {
         m.y*=2.55;
         float r=length(m);
         float a=atan(m.y,m.x);
-        float arms=pow(max(0.,sin(3.*a+15.*r+t*.76)),5.);
-        float knots=pow(max(0.,sin(7.*a+12.*r+t*.37)),3.);
+        float arms=pow(max(0.,sin(3.*a+15.*r+t*1.14)),4.);
+        float knots=pow(max(0.,sin(7.*a+12.*r+t*.62)),3.);
         float edge=smoothstep(.148,.182,radius);
         float envelope=smoothstep(.17,.21,r)*(1.-smoothstep(.25,.55,r));
+        float dustLight=smoothstep(.07,.48,dot(col,vec3(.21,.72,.07)));
+        float ribbon=.5+.5*sin(4.*a+19.*r+t*1.51);
+        col*=1.+.18*envelope*edge*dustLight*(ribbon-.38);
         col+=mix(vec3(.29,.48,.72),vec3(.72,.46,.25),.5+.5*sin(a+t*.044))
-              *arms*(.34+.66*knots)*envelope*edge*.31;
+              *arms*(.34+.66*knots)*envelope*edge*.34;
       }
 
       // Stars have sub-pixel-aware, soft point-spread profiles, no hard dots.

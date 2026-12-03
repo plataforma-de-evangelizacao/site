@@ -26,7 +26,6 @@
 .institution .institution-hero .hero-intro{max-width:52ch;margin:1rem 0 0;color:var(--inst-muted)}
 .institution .hero-actions{justify-content:flex-start;margin-top:1.65rem}
 .institute-emblem{isolation:isolate;position:relative;display:grid;place-items:center;width:min(100%,420px);aspect-ratio:1;margin:0 auto}
-.institute-emblem::after{content:"";position:absolute;pointer-events:none}
 .institute-emblem img{display:block;width:100%;height:auto;mask-image:radial-gradient(ellipse at center,#000 59%,transparent 72%);mix-blend-mode:screen}
 .institute-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-block:18px;border-bottom:1px solid var(--inst-line)}
 .institute-shortcuts a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.85rem;min-width:0;padding:13px;border-radius:12px;text-decoration:none}
@@ -94,13 +93,6 @@
     linear-gradient(153deg,#000 61%,#000f 68%,#0008 76%,#0002 93%,transparent 100%);
   mask-composite:intersect;
 }
-.institution .institution-hero .institute-emblem::after{
-  inset:-9% -15% -10%;
-  border:0;
-  border-radius:0;
-  background:url("poeira-emergente-015c4dc4e007.svg") center / 100% 100% no-repeat;
-  mix-blend-mode:screen;
-}
 
 
 /* A single, viewport-pinned set: the page scrolls, the sky does not.
@@ -122,7 +114,7 @@
   aspect-ratio:1672 / 941;
   transform:translate(-60.4%,-50%) scale(1.07);
 }
-.inst-sky-art,.inst-sky-render,.inst-sky-shade,.inst-constellations{
+.inst-sky-art,.inst-sky-render,.inst-sky-shade{
   position:absolute;
   inset:0;
   width:100%;
@@ -136,8 +128,6 @@
 }
 .inst-sky-render{transition:opacity .7s ease;opacity:0}
 .institution.sky-rendering .inst-sky-render{opacity:1}
-.inst-constellations{opacity:.22;mask-image:radial-gradient(ellipse,#000 36%,transparent 85%)}
-.inst-constellations g:first-child{opacity:.41}
 .institution .site-header{
   background:linear-gradient(180deg,#02050dc4,#02050d60);
   border-color:#a4d9ff32;
@@ -174,35 +164,18 @@
 .inst-sky-toggle.is-paused .inst-sky-toggle-icon{
   width:0;height:0;border:solid transparent;border-width:.33rem 0 .33rem .48rem;border-left-color:currentColor;
 }
-.institution.sky-ready .inst-constellations{animation:inst-constellations 186s ease-in-out infinite}
 .institution.sky-ready .institute-emblem{animation:inst-float 96s ease-in-out infinite}
-.institution.sky-ready .institute-emblem::after{
-  animation:inst-wake 68s ease-in-out infinite alternate;
-  background-position:45% 66%;
-}
 .institution.sky-ready.sky-enter .institute-emblem img{animation:inst-materialize 2.5s cubic-bezier(.2,.7,.28,1) both}
-.institution.sky-ready.sky-enter .institute-emblem::after{animation:inst-ember 2.8s ease-out both,inst-wake 68s 2.8s ease-in-out infinite alternate}
 .institution.sky-paused .inst-sky *,
-.institution.sky-paused .institute-emblem,
-.institution.sky-paused .institute-emblem::after{animation-play-state:paused}
+.institution.sky-paused .institute-emblem{animation-play-state:paused}
 
-@keyframes inst-constellations{
-  0%,100%{opacity:.1;transform:translate(3%,4%)}
-  36%{opacity:.41;transform:translate(-4%,1%)}
-  73%{opacity:.17;transform:translate(-8%,-4%)}
-}
 @keyframes inst-float{0%,100%{left:0;top:0}45%{left:7px;top:-9px}73%{left:3px;top:-3px}}
-@keyframes inst-wake{
-  from{background-position:38% 65%;background-size:100% 100%;opacity:.65}
-  to{background-position:70% 81%;background-size:118% 112%;opacity:1;transform:translate(-7px,6px)}
-}
 @keyframes inst-materialize{
   0%{opacity:0;transform:translateY(9px) scale(.93)}
   22%{opacity:.08}
   61%{opacity:.67}
   100%{opacity:1;transform:none}
 }
-@keyframes inst-ember{0%{opacity:0;transform:scale(.86)}38%{opacity:.7}100%{opacity:1;transform:none}}
 @media(max-aspect-ratio:6/7){
   .inst-sky-frame{top:60%;width:119vw;height:auto;aspect-ratio:.75;mask-image:linear-gradient(180deg,transparent,#000 15%,#000 89%,transparent)}
   .inst-sky-shade{
@@ -218,8 +191,6 @@
   .institution,.institution *{scroll-behavior:auto!important}
   .institution.sky-ready .inst-sky *,
   .institution.sky-ready .institute-emblem,
-  .institution.sky-ready .institute-emblem::after,
-  .institution.sky-ready.sky-enter .institute-emblem img,
-  .institution.sky-ready.sky-enter .institute-emblem::after{animation:none}
+  .institution.sky-ready.sky-enter .institute-emblem img{animation:none}
   .inst-sky-toggle{display:none}
 }
