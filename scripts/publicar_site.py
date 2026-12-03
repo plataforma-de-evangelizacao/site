@@ -62,7 +62,7 @@ if (aurora / "index.html").is_file():
         html = re.sub(r"</head>", icon_links + "</head>", html, count=1, flags=re.IGNORECASE)
         target.write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "alfa-omega-gelo.ico", output / "favicon.ico")
-    for name in ("instituicao.css", "instituicao.js"):
+    for name in ("instituicao.css", "instituicao.js", "emblema-alfa-omega.webp"):
         shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
     if (ROOT / "jogos").is_dir():
         shutil.copytree(ROOT / "jogos", output / "jogos", dirs_exist_ok=True)
