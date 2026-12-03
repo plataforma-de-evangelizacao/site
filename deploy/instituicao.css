@@ -44,11 +44,14 @@
 .institute-values>div{padding:.75rem 0;border-top:1px solid var(--inst-line)}
 .institute-values>div:last-child{padding-bottom:0}
 .institute-values>div p{font-size:.93rem;margin:.25rem 0 0}
-.institute-projects{background:linear-gradient(180deg,#0b172b,#0a1323);border-block:1px solid #243a50}
-.institute-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:2rem}
-.institute-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(18px,3vw,28px);border:1px solid var(--inst-line);border-radius:17px;background:linear-gradient(155deg,#132842,#0a1628 70%)}
+.institute-projects{background:transparent;border-block:1px solid #243a50}
+.institute-initiative-group{margin-top:clamp(1.6rem,4vw,3rem)}
+.institute-initiative-group>h3{margin:0;font-size:clamp(1.2rem,3vw,1.7rem);color:var(--inst-ink)}
+.institute-initiative-group>p{margin:.45rem 0;color:var(--inst-muted);line-height:1.55}
+.institute-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:1rem}
+.institute-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(18px,3vw,28px);border:1px solid var(--inst-line);border-radius:17px;background:linear-gradient(155deg,#19314b70,#0b172a55 76%)}
 .institute-card:hover{border-color:#5589aa}
-.institute-card h3{margin:.85rem 0 .2rem;font-size:clamp(1.12rem,2.35vw,1.48rem);line-height:1.25}
+.institute-card h4{margin:.85rem 0 .2rem;font-size:clamp(1.12rem,2.35vw,1.48rem);line-height:1.25}
 .institute-card p{margin:.4rem 0 1.25rem;font-size:.95rem}
 .institute-card .text-button{margin-top:auto}
 .institute-card-top{display:flex;align-items:center;justify-content:space-between;gap:.65rem;width:100%}
@@ -67,7 +70,6 @@
 .institute-account-grid p:first-child{margin-top:0}
 @media(max-width:900px){
  .institute-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
- .institute-grid .institute-card:last-child{grid-column:1/-1}
  .institute-hero-grid{min-height:490px}
 }
 @media(max-width:670px){
