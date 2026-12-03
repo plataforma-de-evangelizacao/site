@@ -90,7 +90,6 @@ if (skyToggle) {
     uniform vec4 convergence;
     uniform vec4 cloudLight;
     uniform vec4 sceneActs;
-    uniform vec4 galaxyViews;
     uniform vec2 ratio;
     const vec3 cold=vec3(.12,.34,.75);
     const vec3 warm=vec3(1.,.49,.20);
@@ -128,30 +127,20 @@ if (skyToggle) {
       return gain*active*(1.-smoothstep(s*.33,s+.025,r))*(.83+.17*sin(id*51.+time*.17));
     }
     vec3 galaxy(vec2 p,vec2 at,float size,float tilt,float angle,float speed){
-      // A projected stellar disk, not a point light. Keep distant instances cheap.
       vec2 d=rot(angle)*((p-at)*ratio/size);
       d.y/=tilt;
-      float rr=dot(d,d);
-      if(rr>2.14)return vec3(0.);
-      float r=sqrt(rr);
-      float phase=time*speed;
+      float r=length(d);
+      if(r>1.46)return vec3(0.);
       float theta=atan(d.y,d.x);
-      vec2 grainUV=d*vec2(34.,39.);
-      float grains=noise(grainUV+vec2(cos(phase),sin(phase))*2.);
+      float twist=theta*2.-4.15*log(max(.077,r))+time*speed;
+      float arms=pow(.5+.5*cos(twist+noise(d*11.)*.63),3.8);
+      float grains=.42+.58*noise(rot(time*speed*.5)*d*47.);
+      float fall=1.-smoothstep(.55,1.36,r);
       float core=exp(-r*7.);
-      float taper=1.-smoothstep(.69,1.45,r);
-      float coarse=noise(d*8.1+vec2(3.27,1.71));
-      float twist=theta*2.-4.6*log(max(.077,r))+phase+(coarse-.5)*.85;
-      float arms=pow(.5+.5*cos(twist),3.1);
-      float dust=pow(.5+.5*cos(twist-.96),5.4)*(.42+.58*coarse);
-      float diskGlow=exp(-r*1.98)*taper*(.76-.48*dust);
-      float armGlow=exp(-r*1.36)*taper*arms*(.55+.45*coarse);
-      vec3 bulge=mix(vec3(.98,.52,.22),vec3(1.0,.90,.72),clamp(core*1.65,0.,1.));
-      vec3 body=vec3(.32,.24,.30)*diskGlow;
-      vec3 clumps=mix(vec3(.27,.47,.91),vec3(.96,.56,.39),smoothstep(.23,.80,coarse));
-      float knots=smoothstep(.64,.93,grains)*armGlow;
-      float scale=smoothstep(.023,.090,size);
-      return bulge*core*(.61+scale*.42)+body+clumps*(armGlow*(.58+.37*scale)+knots*.86);
+      float glow=exp(-r*2.35)*(.24+.76*arms)*fall*grains;
+      float lanes=pow(.5+.5*cos(twist-.58),13.)*fall;
+      return vec3(.77,.43,.23)*core*.83+cold*glow*.96
+        +vec3(.94,.63,.38)*lanes*glow*.65;
     }
     float pillar(vec2 p,vec2 at,float width,float height,float lean,float grain){
       vec2 v=p-at;
@@ -309,28 +298,25 @@ if (skyToggle) {
       if(detail>.45)scatter+=stars(sky+vec2(.013,.006),263.,.39);
       vec3 night=vec3(.009,.019,.048)+gas+vec3(.73,.82,1.)*scatter*(1.-density*.68);
       float farCover=1.-nearer.a*.68;
-      night+=farCover*.77*galaxy(uv,routes[1].xy,.038,.66,.68,.115);
-      night+=farCover*.50*galaxy(uv,routes[1].zw,.020,.43,-.83,.088);
-      // Two closer passes with independent apparent size and inclination.
-      night+=(.97-nearer.a*.44)*galaxy(uv,routes[2].xy,galaxyViews.x,galaxyViews.y,.63,.102);
-      night+=(.94-nearer.a*.51)*galaxy(uv,routes[2].zw,galaxyViews.z,galaxyViews.w,-.41,-.091);
+      night+=farCover*galaxy(uv,routes[1].xy,.034,.56,.68,.115);
+      night+=farCover*galaxy(uv,routes[1].zw,.021,.43,-.83,.088);
+      night+=farCover*galaxy(uv,routes[2].xy,.036,.62,.63,.098);
+      night+=farCover*galaxy(uv,routes[2].zw,.023,.49,-.41,.108);
       // A rare close encounter crosses the field. The bridge and remnant
       // are a depiction with compressed time, never orbiting lights drawn
       // on top of the text.
       vec2 cp=convergence.xy;
       float stage=convergence.z, window=convergence.w;
       if(window>.005){
-        vec2 separation=vec2(mix(.082,.009,stage),mix(-.051,.016,stage))/vec2(sqrt(max(ratio.x,.44)),1.);
-        float before=1.-smoothstep(.64,.90,stage);
-        float companion=1.-smoothstep(.62,.98,stage);
+        vec2 separation=vec2(mix(.092,.006,stage),mix(-.026,.012,stage));
+        float before=1.-smoothstep(.62,.88,stage);
         night+=farCover*window*(before*(
-          galaxy(uv,cp-separation,.056,.77,-.5+stage,.103)+
-          galaxy(uv,cp+separation,.042,.47,.8-stage,-.110))
-          +(1.-before)*galaxy(uv,cp,.069,.65,.24,.078)
-          +.57*companion*galaxy(uv,cp+vec2(-.038,.090),.033,.58,-.58,.068));
+          galaxy(uv,cp-separation,.031,.71,-.5+stage,.105)+
+          galaxy(uv,cp+separation,.027,.63,.8-stage,.112))
+          +(1.-before)*galaxy(uv,cp,.044,.49,.24,.078));
       }
       if(sceneActs.z>.005){
-        night+=farCover*sceneActs.z*.76*galaxy(uv,vec2(.70+sceneActs.y*.14,.66-sceneActs.y*.12),.047,.38,.46,.14);
+        night+=farCover*sceneActs.z*galaxy(uv,vec2(.69+sceneActs.y*.18,.63-sceneActs.y*.14),.035,.54,.46,.14);
       }
       night+=binaryStar(uv,nearer.a)*(.40+.60*sceneActs.w);
       if(cloudLight.z>.002){
@@ -413,14 +399,10 @@ if (skyToggle) {
     routes.set([
       (narrow?.729:.718)+h[0]*(narrow?.082:.154),(narrow?.422:.455)+h[1]*(narrow?.130:.175)+.085*Math.sin(wall*.028),.773+s0[0]*.137,.799+s0[1]*.083,
       .235+g1[0]*.135,.295+g1[1]*.121,.465+g2[0]*.151,.208+g2[1]*.094,
-      (narrow?.38:.30)+g3[0]*(narrow?.113:.183),.745+g3[1]*.16,(narrow?.694:.735)+g4[0]*.105,.755+g4[1]*.140,
+      .214+g3[0]*.122,.735+g3[1]*.128,.625+g4[0]*.132,.802+g4[1]*.114,
       (narrow?.091:.136)*(1+.13*h[1]),.62+.38*veil.light,.30+.57*duet.light,.12+.88*duet.light
     ]);
     gl.uniform4fv(loc.routes,routes);
-    const approach=.5+.5*Math.cos(wall*.060+.9);
-    const flyby=.5+.5*Math.cos(wall*.044+3.1);
-    gl.uniform4f(loc.galaxy,(narrow?.066:.078)+(narrow?.063:.084)*approach,.66+.24*approach,
-      (narrow?.038:.047)+(narrow?.044:.068)*flyby,.34+.38*flyby);
     const dawning=windowAt(137,29,39,18,44,24);
     const visitor=windowAt(157,63,56,18,47,22);
     const starlight=windowAt(74,17,53,5,24,19);
@@ -527,7 +509,7 @@ if (skyToggle) {
     gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     const u=name=>gl.getUniformLocation(program,name);
     loc={time:u('time'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
-      scene:u('sceneActs'),galaxy:u('galaxyViews'),atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
+      scene:u('sceneActs'),atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
     const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     fieldW=Math.min(software?320:640,Math.floor(maximum/1.5));
     fieldH=Math.round(fieldW*1.5);
