@@ -55,49 +55,15 @@ if (skyToggle) {
   // Render only the visible scene; the static panorama remains behind it.
   sky.insertBefore(canvas,sky.querySelector('.inst-sky-shade'));
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const native=CSS.supports('animation-timeline','scroll(root block)');
-  if(native)sky.classList.add('inst-pan-native');
   const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
   const lerp=(a,b,x)=>a+(b-a)*x;
   const ramp=(x,a,b)=>{const z=clamp((x-a)/(b-a),0,1);return z*z*(3-2*z);};
-  let W=0,H=0,sw=0,sh=0,extent=0,anchors=[0,0,0],scrollFrame=0;
+  let sw=0,sh=0,duringScrollUntil=0;
   const clockOrigin=Date.now()/1000;
-  const scrollShare=1;
-  // The camera follows only the reader, never an automatic bounce.
-  function pan(p){
-    return p<.54?lerp(anchors[0],anchors[1],p/.54):lerp(anchors[1],anchors[2],(p-.54)/.46);
-  }
-  function progress(){
-    const el=document.documentElement;
-    return reduced.matches?0:clamp(scrollY/Math.max(1,el.scrollHeight-el.clientHeight),0,1);
-  }
-  function scrollFallback(){
-    scrollFrame=0;
-    if(native||reduced.matches)return;
-    const p=progress();
-    frame.style.transform='translate3d('+pan(p)+'px,'+(-p*extent*scrollShare)+'px,0)';
-  }
-  function measure(){
-    sw=sky.clientWidth;sh=sky.clientHeight;
-    if(!sw||!sh)return;
-    const wide=sw/sh>1.18;
-    W=Math.max(sw*(wide?1.24:1),sh*1.4666667);H=W*1.5;extent=H-sh;
-    const focus=[.688,.529,.708];
-    anchors=wide?[0,-.28*(W-sw),-.56*(W-sw)]:
-      focus.map(x=>-clamp(x*W-sw*.60,0,W-sw));
-    sky.style.setProperty('--inst-world-w',W+'px');
-    sky.style.setProperty('--inst-world-h',H+'px');
-    for(let i=0;i<anchors.length;i++)sky.style.setProperty('--inst-x'+i,anchors[i]+'px');
-    sky.style.setProperty('--inst-travel',extent*scrollShare+'px');
-    sky.classList.add('inst-pan-ready');
-    if(reduced.matches)frame.style.removeProperty('transform');
-    else scrollFallback();
-  }
+  // One stationary viewport composition. Reading never moves the sky's camera.
+  function measure(){sw=sky.clientWidth;sh=sky.clientHeight;}
   window.addEventListener('resize',measure,{passive:true});
   window.addEventListener('pageshow',measure);
-  if(!native)window.addEventListener('scroll',()=>{
-    if(!scrollFrame&&!reduced.matches)scrollFrame=requestAnimationFrame(scrollFallback);
-  },{passive:true});
   measure();
 
   const vertex=`
@@ -122,7 +88,8 @@ if (skyToggle) {
     uniform float dustPass;
     uniform vec4 routes[4];
     uniform vec4 convergence;
-    const vec2 ratio=vec2(.6666667,1.);
+    uniform vec4 cloudLight;
+    uniform vec2 ratio;
     const vec3 cold=vec3(.12,.34,.75);
     const vec3 warm=vec3(1.,.49,.20);
     mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
@@ -218,18 +185,29 @@ if (skyToggle) {
       float lensR=length(vec2(q.x,q.y*(.83+.16*smoothstep(-.45,.65,q.y))));
       float rear=exp(-abs(lensR-1.12)*13.5)*(1.-silhouette);
       rear*=.38+.62*(1.-smoothstep(-.55,.30,q.y));
-      float ray=exp(-abs(lensR-1.035)*49.)*(1.-silhouette)*.31;
+      float ray=exp(-abs(lensR-1.035)*42.)*(1.-silhouette)*(.13+.16*eddies);
       float arcGrain=.66+.34*smoothstep(.10,.85,eddies);
       // Front crossing is part of the disk, not an oscillation of the shadow.
       float curve=.24-.064*q.x*q.x;
       float dy=q.y-curve;
+      float frontFlakes=.40+.60*noise(vec2(q.x*13.-time*.55,dy*53.+eddies*2.));
       float front=exp(-(dy*dy*320.))*
-        (1.-smoothstep(.26,2.72,abs(q.x)))*(.69+.31*sin(q.x*15.-time*.69+dy*12.));
+        (1.-smoothstep(.26,2.72,abs(q.x)))*frontFlakes;
       float doppler=.64+.36*(1.-smoothstep(-1.75,1.67,q.x));
-      float emission=(sheet*.97+rear*arcGrain*.72+ray+front*.77)*doppler;
+      float diffuseRear=rear*.17*grain;
+      float emission=(sheet*.96+rear*arcGrain*.60+diffuseRear+ray+front*.85)*doppler;
       vec3 gold=mix(vec3(.83,.22,.05),vec3(1.0,.79,.49),clamp(emission*1.12,0.,1.));
       vec3 dark=col*(1.-silhouette*intensity*.98);
       return dark+gold*emission*intensity;
+    }
+    vec3 binaryStar(vec2 p,float cloud){
+      vec2 d=(p-vec2(.337,.637))*ratio;
+      if(dot(d,d)>.0021)return vec3(0.);
+      float t=time*.29;
+      vec2 orbit=vec2(.014*cos(t),.006*sin(t));
+      float a=exp(-length(d-orbit)*153.);
+      float b=exp(-length(d+orbit*.62)*195.);
+      return (vec3(1.,.75,.43)*a*.64+vec3(.43,.71,1.)*b*.52)*(1.-cloud*.45);
     }
     vec3 ignition(vec2 p,vec4 event,float density,float gain){
       vec2 d=(p-event.xy)*ratio;
@@ -290,21 +268,32 @@ if (skyToggle) {
           galaxy(uv,cp+separation,.027,.63,.8-stage,.112))
           +(1.-before)*galaxy(uv,cp,.044,.49,.24,.078));
       }
+      night+=binaryStar(uv,nearer.a);
+      if(cloudLight.z>.002){
+        vec2 f=(uv-cloudLight.xy)*ratio;
+        float r=length(f*vec2(.64,1.0));
+        if(r<.22){
+          // An artistic light pulse scattering through a dense filament.
+          // Never modulates the whole screen or the text above it.
+          float unfolding=1.-smoothstep(.012,mix(.052,.165,cloudLight.w),r);
+          night+=gas*smoothstep(.04,.27,density)*unfolding*cloudLight.z*vec3(.57,.81,1.);
+        }
+      }
       night+=cradle(uv,stellarEvents[0],density)+.65*cradle(uv,stellarEvents[1],density);
       night+=ignition(uv,stellarEvents[2],density,1.0);
       // A dim diffuse remnant survives after the transient fades.
-      vec2 rem=(uv-vec2(.505,.772))*ratio;
+      vec2 rem=(uv-vec2(.505,.708))*ratio;
       float dist=length(rem);
       float ember=exp(-dist*32.)*(.26+.74*density)*(.84+.16*sin(time*.12));
       float knots=noise(rem*192.+vec2(5.2,13.9));
       night+=warm*(ember*(.72+.28*knots)+.46*exp(-dist*135.));
-      night=disk(uv,routes[0].xy,.058,.244,-.14,night,.98);
+      night=disk(uv,routes[0].xy,routes[3].x,.244,-.14,night,routes[3].y);
       vec2 low=routes[0].zw;
       float k=time*.148;
-      vec2 sep=vec2(.036*cos(k),.013*sin(k));
-      float apparent=smoothstep(.011,.024,length(sep*ratio));
-      if(apparent>.004) night=disk(uv,low+sep,.0072,.28,.32,night,apparent*routes[3].w*.73);
-      night=disk(uv,low,.0105,.266,-.24,night,.93);
+      vec2 sep=vec2(.027*cos(k)/max(.50,ratio.x),.016*sin(k));
+      float apparent=smoothstep(.012,.027,length(sep*ratio));
+      if(apparent>.004) night=disk(uv,low+sep,.009,.28,.32,night,apparent*routes[3].w*.73);
+      night=disk(uv,low,.014,.266,-.24,night,routes[3].z);
       gl_FragColor=vec4(1.-exp(-night*1.55),1.);
     }`;
   const events=new Float32Array(12),routes=new Float32Array(16);
@@ -312,7 +301,7 @@ if (skyToggle) {
   let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0;
   let movie=clockOrigin%1800,wall=clockOrigin;
   let sizeBias=1,slow=0,resizePending=false,software=false,detail=1;
-  let unusable=0,staticSky=false,scrolling=false,settleTimer=0;
+  let unusable=0,staticSky=false;
   // Time-derived variants retain their state on reload. Independent clocks mean
   // a newborn and an old remnant can be visible at once, not a shared sequence.
   function rand(n,s){
@@ -352,13 +341,18 @@ if (skyToggle) {
     const h=route(151,77),s0=route(133,14),g1=route(187,31),g2=route(213,42),g3=route(173,63),g4=route(191,58);
     const narrow=sw<700;
     const duet=windowAt(244,94,63,19,115,43);
+    const veil=windowAt(287,33,18,21,17,34);
+    const puff=windowAt(11.8,1,71,1.5,.33,2.4);
     routes.set([
-      (narrow?.665:.627)+h[0]*(narrow?.052:.083),.186+h[1]*(narrow?.027:.046),.763+s0[0]*.050,.864+s0[1]*.036,
-      .140+g1[0]*.044,.099+g1[1]*.036,.284+g2[0]*.062,.176+g2[1]*.043,
-      .174+g3[0]*.062,.784+g3[1]*.055,.563+g4[0]*.073,.877+g4[1]*.055,
-      0,0,0,.31+.69*duet.light
+      (narrow?.729:.718)+h[0]*(narrow?.060:.111),(narrow?.382:.413)+h[1]*.096,.773+s0[0]*.137,.799+s0[1]*.083,
+      .165+g1[0]*.054,.244+g1[1]*.056,.394+g2[0]*.094,.176+g2[1]*.046,
+      .188+g3[0]*.062,.794+g3[1]*.055,.594+g4[0]*.073,.869+g4[1]*.055,
+      (narrow?.091:.136)*(1+.13*h[1]),.90-.66*veil.light,.30+.57*duet.light,.12+.88*duet.light
     ]);
     gl.uniform4fv(loc.routes,routes);
+    const gasSites=[[.28,.55],[.57,.77],[.79,.32],[.39,.69]];
+    const gas=gasSites[Math.floor(rand(puff.slot,41)*gasSites.length)];
+    gl.uniform4f(loc.light,gas[0],gas[1],puff.light*.62,puff.progress);
     const meeting=windowAt(286,53,16,15,79,31);
     gl.uniform4f(loc.convergence,.54+(.18*rand(meeting.slot,16)),.53+(.15*rand(meeting.slot,42)),meeting.progress,meeting.light);
 
@@ -394,8 +388,8 @@ if (skyToggle) {
     gl.uniform1f(loc.pass,0);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fieldTex);
     gl.uniform1i(loc.atlas,0);
-    const p=progress();
-    gl.uniform4f(loc.view,-pan(p)/W,p*extent*scrollShare/H,sw/W,sh/H);
+    gl.uniform4f(loc.view,0,0,1,1);
+    gl.uniform2f(loc.ratio,sw/Math.max(1,sh),1);
     gl.uniform1f(loc.time,movie);
     gl.uniform1f(loc.detail,detail);activity();
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
@@ -409,22 +403,23 @@ if (skyToggle) {
     body.classList.remove('sky-rendering');
   }
   function playing(){
-    return !scrolling&&!staticSky&&!lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
+    return !staticSky&&!lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
   }
   function pulse(now){
     raf=0;
     if(!ready||!playing()){prev=0;return;}
-    if(!fieldComplete){bakeStrip();raf=requestAnimationFrame(pulse);return;}
+    const reading=now<duringScrollUntil;
+    if(!fieldComplete){if(!reading)bakeStrip();raf=requestAnimationFrame(pulse);return;}
     if(!prev)prev=now-50;
     const elapsed=now-prev;
-    if(elapsed>=47){
-      if(elapsed>83)slow++;else slow=Math.max(0,slow-1);
+    if(elapsed>=(reading?82:50)){
+      if(!reading&&elapsed>93)slow++;else slow=Math.max(0,slow-1);
       if(slow>=7&&sizeBias>.20){
         sizeBias*=.76;detail=sizeBias>.60?1:(sizeBias>.35?.49:.19);
         fit();slow=0;
       }
       // Decorative rendering must yield to page interaction on slow devices.
-      if(sizeBias<=.20 && elapsed>195)unusable++;
+      if(!reading&&sizeBias<=.20 && elapsed>195)unusable++;
       else unusable=Math.max(0,unusable-1);
       if(unusable>=6){showStatic();return;}
       movie+=Math.min(elapsed,195)*.001;wall+=elapsed*.001;prev=now;
@@ -457,7 +452,7 @@ if (skyToggle) {
     gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     const u=name=>gl.getUniformLocation(program,name);
     loc={time:u('time'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
-      atlas:u('dustAtlas'),pass:u('dustPass'),routes:u('routes[0]'),convergence:u('convergence')};
+      atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
     const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     fieldW=Math.min(software?320:640,Math.floor(maximum/1.5));
     fieldH=Math.round(fieldW*1.5);
@@ -497,32 +492,18 @@ if (skyToggle) {
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;wake();});
   canvas.addEventListener('webglcontextrestored',()=>{lost=false;ready=false;starting=false;wake();});
-  let frozenFrame=0;
-  const frozenView=()=>{
-    if(!ready||scrolling||staticSky||lost||playing()||reduced.matches||document.hidden||frozenFrame)return;
-    frozenFrame=requestAnimationFrame(()=>{
-      frozenFrame=0;
-      if(!ready||scrolling||staticSky||lost||playing()||reduced.matches||document.hidden)return;
-      if(resizePending){resizePending=false;fit();}
-      drawVisible();
-    });
-  };
-  // Leave the main thread and GPU to scrolling. The last drawn sky stays
-  // visible; update the framing once scrolling settles, then resume the clock.
   window.addEventListener('scroll',()=>{
-    if(staticSky||reduced.matches||document.hidden)return;
-    scrolling=true;
-    if(raf)cancelAnimationFrame(raf);
-    if(frozenFrame)cancelAnimationFrame(frozenFrame);
-    raf=0;frozenFrame=0;prev=0;
-    clearTimeout(settleTimer);
-    settleTimer=setTimeout(()=>{
-      scrolling=false;
-      wake();
-      frozenView();
-    },180);
+    // Modest frame cap while reading, not a hard stop and never a reframed cut.
+    duringScrollUntil=performance.now()+175;
   },{passive:true});
-  window.addEventListener('resize',()=>{if(ready){resizePending=true;wake();frozenView();}},{passive:true});
+  window.addEventListener('resize',()=>{
+    if(!ready)return;
+    resizePending=true;
+    if(playing())wake();
+    else if(!lost&&!staticSky&&!reduced.matches&&fieldComplete){
+      resizePending=false;fit();drawVisible();
+    }
+  },{passive:true});
   window.addEventListener('pageshow',wake);
   document.addEventListener('visibilitychange',wake);
   document.querySelector('.inst-sky-toggle')?.addEventListener('click',wake);
