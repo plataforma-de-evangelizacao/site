@@ -110,7 +110,7 @@
 .inst-sky-frame,.inst-sky-drift{position:absolute;inset:0}
 @media(prefers-reduced-motion:no-preference){
   .inst-pan-ready .inst-sky-drift{
-    animation:inst-ambient-journey 142s cubic-bezier(.38,.20,.62,.80) infinite both;
+    animation:inst-ambient-journey 244s cubic-bezier(.38,.20,.62,.80) infinite both;
     animation-delay:var(--inst-time-offset,0s);
     will-change:transform;
   }
