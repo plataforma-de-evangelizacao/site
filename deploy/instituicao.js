@@ -56,7 +56,8 @@ if (skyToggle) {
   let gl, program, uniforms, texture, raf = 0, loaded = false, loading = false;
   let clock = 0, last = 0, quality = 1, lost = false, dirtySize = true, slow = 0;
   const gal = new Float32Array(12), shape = new Float32Array(12);
-  const nova = new Float32Array(8);
+  const nova = new Float32Array(8), cloud = new Float32Array(4);
+  const clouds = [[.49,.81,.11],[.61,.343,.09],[.23,.292,.09],[.72,.735,.12],[.30,.869,.105]];
   const vertex = `
     attribute vec2 position;
     varying vec2 uv;
@@ -73,7 +74,7 @@ if (skyToggle) {
     varying vec2 uv;
     uniform sampler2D sky;
     uniform float t;
-    uniform vec4 galaxies[3], shapes[3], novae[2];
+    uniform vec4 galaxies[3], shapes[3], novae[2], cloudLight;
     const vec2 hole = vec2(.897,.432);
     const vec2 aspect = vec2(1.78,1.);
     mat2 spin(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
@@ -119,6 +120,18 @@ if (skyToggle) {
       vec2 q=uv+flow*vec2(.008,.014)*openSky
                     *(1.-smoothstep(.26,.55,abs(uv.x-.5)));
       vec3 col=texture2D(sky,clamp(q,.001,.999)).rgb;
+
+      // Light diffuses through existing dust. Neither a drawn bolt nor a screen flash.
+      if (cloudLight.w>.001) {
+        vec2 p=spin(-.24)*((uv-cloudLight.xy)*aspect);
+        p.y*=1.8;
+        float r=length(p);
+        if(r<cloudLight.z*2.1) {
+          float spread=1.-smoothstep(cloudLight.z*.22,cloudLight.z*2.1,r);
+          float dust=smoothstep(.10,.47,dot(col,vec3(.21,.72,.07)));
+          col+=vec3(.32,.49,.72)*spread*dust*cloudLight.w*smoothstep(.155,.22,radius);
+        }
+      }
 
       // Only the light and matter in the accretion disk move, not its geometry.
       if(radius<.55 && radius>.148) {
@@ -176,6 +189,14 @@ if (skyToggle) {
         i===0 && n%3===0 ? .121 : .12+.69*seed(n+4),
         .023+u*.105, .64*ramp(0,.16,u)*(1-ramp(.16,.8,u))],i*4);
     }
+    const cycle=Math.floor(seconds/47);
+    const elapsed=seconds-cycle*47;
+    const c=clouds[cycle%clouds.length];
+    const onset=1.9+seed(cycle+61)*3.5;
+    const length=6.8+seed(cycle+91)*4;
+    const glow=.42*ramp(onset,onset+2.4,elapsed)*(1-ramp(onset+3.1,onset+length,elapsed));
+    cloud.set([c[0],c[1],c[2],glow]);
+    gl.uniform4fv(uniforms.cloud,cloud);
     gl.uniform1f(uniforms.t, flowClock);
     gl.uniform4fv(uniforms.gal, gal);
     gl.uniform4fv(uniforms.shape, shape);
@@ -242,7 +263,7 @@ if (skyToggle) {
       const position=gl.getAttribLocation(program,'position');
       gl.enableVertexAttribArray(position);
       gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
-      uniforms={t:gl.getUniformLocation(program,'t'),
+      uniforms={t:gl.getUniformLocation(program,'t'),cloud:gl.getUniformLocation(program,'cloudLight'),
         gal:gl.getUniformLocation(program,'galaxies[0]'),
         shape:gl.getUniformLocation(program,'shapes[0]'),
         nova:gl.getUniformLocation(program,'novae[0]')};
