@@ -36,19 +36,22 @@ if (aurora / "index.html").is_file():
         html = html.replace('href="index.html"', 'href="plataforma.html"')
         html = html.replace('href="index.html#', 'href="plataforma.html#')
         if name == "index.html":
-            hero_content = '<div class="container hero-content">'
-            if hero_content not in html:
-                raise RuntimeError("Abertura da Plataforma não encontrada")
-            institution_return = ('<a class="button button-secondary" href="./" '
-                                  'id="voltar-instituicao">Voltar à Instituição Alfa e Ômega</a>')
-            html = html.replace(hero_content, hero_content + institution_return, 1)
+            main_opening = '<main id="principal" tabindex="-1">'
+            mobile_menu = '<nav aria-label="Navegação pelo celular">'
+            if main_opening not in html or mobile_menu not in html:
+                raise RuntimeError("Estrutura da abertura da Plataforma não encontrada")
+            institution_return = ('<div class="pge-return-bar"><div class="container">'
+                                  '<a href="./" id="voltar-instituicao">'
+                                  '<span aria-hidden="true">&#8592;</span> Voltar à Instituição Alfa e Ômega'
+                                  '</a></div></div>')
+            html = html.replace(main_opening, institution_return + main_opening, 1)
+            html = html.replace(mobile_menu, mobile_menu + '<a href="./">Instituição Alfa e Ômega</a>', 1)
             html = html.replace('<nav aria-label="Informações da plataforma">', '<nav aria-label="Informações da plataforma"><a href="./">Instituição Alfa e Ômega</a>', 1)
             html = html.replace("</head>", '<script defer src="assets/legacy-links.js"></script></head>', 1)
         target = "plataforma.html" if name == "index.html" else name
         (output / target).write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "index.html", output / "index.html")
-    # Keep the browser icon aligned across the public institutional and
-    # platform pages. Versioned filenames let browsers refresh old favicons.
+    # Use distinct favicons for the Institution and for the Platform.
     icon_files = ("alfa-omega-gelo-16.png", "alfa-omega-gelo-32.png",
                   "alfa-omega-gelo-180.png", "alfa-omega-gelo.ico")
     for name in icon_files:
@@ -66,7 +69,9 @@ if (aurora / "index.html").is_file():
                       "", html, flags=re.IGNORECASE)
         if not re.search(r"</head>", html, flags=re.IGNORECASE):
             raise RuntimeError("Página pública sem cabeçalho: " + name)
-        html = re.sub(r"</head>", icon_links + "</head>", html, count=1, flags=re.IGNORECASE)
+        page_icons = icon_links if name == "index.html" else icon_links.replace(
+            "alfa-omega-gelo", "pge-palavra-orbita")
+        html = re.sub(r"</head>", page_icons + "</head>", html, count=1, flags=re.IGNORECASE)
         target.write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "alfa-omega-gelo.ico", output / "favicon.ico")
     institutional_assets = ("instituicao.css", "instituicao.js", "emblema-alfa-omega.webp")
