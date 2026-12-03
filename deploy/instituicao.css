@@ -117,9 +117,10 @@
   position:absolute;
   top:50%;
   left:50%;
-  width:max(107vw,190svh);
+  width:117vw;
+  height:max(65.85vw,100svh);
   aspect-ratio:1672 / 941;
-  transform:translate(-53%,-50%) scale(1.07);
+  transform:translate(-60.4%,-50%) scale(1.07);
 }
 .inst-sky-art,.inst-sky-render,.inst-sky-shade,.inst-constellations{
   position:absolute;
@@ -130,7 +131,7 @@
 .inst-sky-art{background:url("ceu-vivo-718a110650f4.webp") center / 100% 100% no-repeat}
 .inst-sky-shade{
   background:
-    linear-gradient(90deg,#02050de3 0%,#02050d85 34%,#02050d27 74%,#02050d53),
+    linear-gradient(90deg,#02050de3 0%,#02050d85 34%,#02050d20 62%,#02050d42),
     linear-gradient(0deg,#02050d6e,transparent 36%,transparent 79%,#02050d44);
 }
 .inst-sky-render{transition:opacity .7s ease;opacity:0}
@@ -187,7 +188,7 @@
 
 @keyframes inst-constellations{
   0%,100%{opacity:.1;transform:translate(3%,4%)}
-  36%{opacity:.34;transform:translate(-4%,1%)}
+  36%{opacity:.41;transform:translate(-4%,1%)}
   73%{opacity:.17;transform:translate(-8%,-4%)}
 }
 @keyframes inst-float{0%,100%{left:0;top:0}45%{left:7px;top:-9px}73%{left:3px;top:-3px}}
@@ -203,7 +204,7 @@
 }
 @keyframes inst-ember{0%{opacity:0;transform:scale(.86)}38%{opacity:.7}100%{opacity:1;transform:none}}
 @media(max-aspect-ratio:6/7){
-  .inst-sky-frame{top:60%;width:110vw;aspect-ratio:.75;mask-image:linear-gradient(180deg,transparent,#000 15%,#000 89%,transparent)}
+  .inst-sky-frame{top:60%;width:119vw;height:auto;aspect-ratio:.75;mask-image:linear-gradient(180deg,transparent,#000 15%,#000 89%,transparent)}
   .inst-sky-shade{
     background:linear-gradient(90deg,#02050d99,#02050d38 67%,#02050d78),
       linear-gradient(180deg,#02050d32,#02050d08 37%,#02050d25 77%,#02050d73);

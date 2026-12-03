@@ -54,10 +54,12 @@ if (skyToggle) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const poster = document.querySelector('.inst-sky-art');
   let gl, program, uniforms, texture, raf = 0, loaded = false, loading = false;
-  let clock = 0, last = 0, quality = 1, lost = false, dirtySize = true, slow = 0;
+  let clock = 0, cloudClock = 0, last = 0, quality = 1, lost = false, dirtySize = true, slow = 0;
   const gal = new Float32Array(12), shape = new Float32Array(12);
   const nova = new Float32Array(8), cloud = new Float32Array(4);
-  const clouds = [[.49,.81,.11],[.61,.343,.09],[.23,.292,.09],[.72,.735,.12],[.30,.869,.105]];
+  const clouds = [[.49,.81,.11],[.70,.755,.10],[.32,.845,.105],[.61,.344,.09],[.58,.875,.096],[.26,.317,.10]];
+  // Mostly lower clouds, with the upper sky getting an occasional pulse.
+  const cloudIntervals = [12,14,11,15,13,10];
   const vertex = `
     attribute vec2 position;
     varying vec2 uv;
@@ -139,12 +141,12 @@ if (skyToggle) {
         m.y*=2.55;
         float r=length(m);
         float a=atan(m.y,m.x);
-        float arms=pow(max(0.,sin(3.*a+15.*r+t*.37)),5.);
-        float knots=pow(max(0.,sin(7.*a+12.*r+t*.21)),3.);
+        float arms=pow(max(0.,sin(3.*a+15.*r+t*.76)),5.);
+        float knots=pow(max(0.,sin(7.*a+12.*r+t*.37)),3.);
         float edge=smoothstep(.148,.182,radius);
         float envelope=smoothstep(.17,.21,r)*(1.-smoothstep(.25,.55,r));
         col+=mix(vec3(.29,.48,.72),vec3(.72,.46,.25),.5+.5*sin(a+t*.044))
-              *arms*(.34+.66*knots)*envelope*edge*.27;
+              *arms*(.34+.66*knots)*envelope*edge*.31;
       }
 
       // Stars have sub-pixel-aware, soft point-spread profiles, no hard dots.
@@ -159,6 +161,8 @@ if (skyToggle) {
         col+=vec3(.63,.78,1.)*star*(.63+.36*sin(t*(.051+key*.056)+key*25.))
              *smoothstep(.154,.20,radius);
       }
+      col+=island(uv,vec4(.562,.445,.053,.23+.075*sin(t*.042)),
+            vec4(.82+.06*sin(t*.052),1.83,t*.039,.38));
       for(int i=0;i<3;i++) col+=island(uv,galaxies[i],shapes[i])*smoothstep(.153,.194,radius);
       for(int i=0;i<2;i++) col+=flare(uv,novae[i])*smoothstep(.153,.194,radius);
       gl_FragColor=vec4(clamp(col,0.,1.),1.);
@@ -189,12 +193,16 @@ if (skyToggle) {
         i===0 && n%3===0 ? .121 : .12+.69*seed(n+4),
         .023+u*.105, .64*ramp(0,.16,u)*(1-ramp(.16,.8,u))],i*4);
     }
-    const cycle=Math.floor(seconds/47);
-    const elapsed=seconds-cycle*47;
-    const c=clouds[cycle%clouds.length];
-    const onset=1.9+seed(cycle+61)*3.5;
-    const length=6.8+seed(cycle+91)*4;
-    const glow=.42*ramp(onset,onset+2.4,elapsed)*(1-ramp(onset+3.1,onset+length,elapsed));
+    const round=Math.floor(cloudClock/75);
+    let elapsed=cloudClock-round*75, region=0;
+    while(region<cloudIntervals.length-1 && elapsed>=cloudIntervals[region]) {
+      elapsed-=cloudIntervals[region++];
+    }
+    const c=clouds[region];
+    const cycle=round*clouds.length+region;
+    const onset=.5;
+    const length=5.8+seed(cycle+91)*2;
+    const glow=.36*ramp(onset,onset+1.8,elapsed)*(1-ramp(onset+2.35,onset+length,elapsed));
     cloud.set([c[0],c[1],c[2],glow]);
     gl.uniform4fv(uniforms.cloud,cloud);
     gl.uniform1f(uniforms.t, flowClock);
@@ -225,6 +233,7 @@ if (skyToggle) {
       if(slow>8 && quality>.58) {quality*=.78;dirtySize=true;slow=0;}
       if(dirtySize) fit();
       clock+=Math.min(elapsed,95)*.001;
+      cloudClock+=elapsed*.001;
       last=now;
       uploadMotion(clock);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
