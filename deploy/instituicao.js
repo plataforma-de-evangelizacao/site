@@ -90,6 +90,8 @@ if (skyToggle) {
     uniform vec4 convergence;
     uniform vec4 cloudLight;
     uniform vec4 sceneActs;
+    uniform vec4 galaxyViews;
+    uniform vec4 lensActs;
     uniform vec2 ratio;
     const vec3 cold=vec3(.12,.34,.75);
     const vec3 warm=vec3(1.,.49,.20);
@@ -123,32 +125,45 @@ if (skyToggle) {
       vec2 jitter=vec2(h(i+9.1),h(i+27.8))*.54+.23;
       float r=length(fract(g)-jitter);
       float s=.033+.045*id*id;
-      float active=smoothstep(.79,.99,id);
-      return gain*active*(1.-smoothstep(s*.33,s+.025,r))*(.83+.17*sin(id*51.+time*.17));
+      float active=smoothstep(.72,.997,id);
+      float point=(1.-smoothstep(s*.23,s+.023,r));
+      float bloom=(1.-smoothstep(s*.55,s*2.0,r))*id*id*.21;
+      return gain*active*(point+bloom)*(.94+.06*sin(id*51.+time*.17));
     }
     vec3 galaxy(vec2 p,vec2 at,float size,float tilt,float angle,float speed){
+      // A projected stellar disk, not a point light. Keep distant instances cheap.
       vec2 d=rot(angle)*((p-at)*ratio/size);
       d.y/=tilt;
-      float r=length(d);
-      if(r>1.46)return vec3(0.);
+      float rr=dot(d,d);
+      if(rr>2.14)return vec3(0.);
+      float r=sqrt(rr);
+      float phase=time*speed;
       float theta=atan(d.y,d.x);
-      float twist=theta*2.-4.15*log(max(.077,r))+time*speed;
-      float arms=pow(.5+.5*cos(twist+noise(d*11.)*.63),3.8);
-      float grains=.42+.58*noise(rot(time*speed*.5)*d*47.);
-      float fall=1.-smoothstep(.55,1.36,r);
+      vec2 grainUV=d*vec2(34.,39.);
+      float grains=noise(grainUV+vec2(cos(phase),sin(phase))*2.);
       float core=exp(-r*7.);
-      float glow=exp(-r*2.35)*(.24+.76*arms)*fall*grains;
-      float lanes=pow(.5+.5*cos(twist-.58),13.)*fall;
-      return vec3(.77,.43,.23)*core*.83+cold*glow*.96
-        +vec3(.94,.63,.38)*lanes*glow*.65;
+      float taper=1.-smoothstep(.69,1.45,r);
+      float coarse=noise(d*8.1+vec2(3.27,1.71));
+      float twist=theta*2.-4.6*log(max(.077,r))+phase+(coarse-.5)*.85;
+      float arms=pow(.5+.5*cos(twist),3.1);
+      float dust=pow(.5+.5*cos(twist-.96),5.4)*(.42+.58*coarse);
+      float diskGlow=exp(-r*1.98)*taper*(.76-.48*dust);
+      float armGlow=exp(-r*1.36)*taper*arms*(.55+.45*coarse);
+      vec3 bulge=mix(vec3(.98,.52,.22),vec3(1.0,.90,.72),clamp(core*1.65,0.,1.));
+      vec3 body=vec3(.32,.24,.30)*diskGlow;
+      vec3 clumps=mix(vec3(.27,.47,.91),vec3(.96,.56,.39),smoothstep(.23,.80,coarse));
+      float knots=smoothstep(.64,.93,grains)*armGlow;
+      float scale=smoothstep(.023,.090,size);
+      return bulge*core*(.61+scale*.42)+body+clumps*(armGlow*(.58+.37*scale)+knots*.86);
     }
     float pillar(vec2 p,vec2 at,float width,float height,float lean,float grain){
       vec2 v=p-at;
       float y=v.y/height;
       float axis=lean*y+.009*sin(5.5*y)+.014*(grain-.5);
       float edge=abs(v.x-axis)/(width*(.65+.35*smoothstep(.0,.95,y)));
-      float tip=sqrt(edge*edge+pow(-min(y,0.)*7.,2.));
-      return (1.-smoothstep(.57,1.34,tip))*(1.-smoothstep(.71,1.36,y));
+      float cap=-min(y,0.)*7.;
+      float tip=sqrt(edge*edge+cap*cap);
+      return (1.-smoothstep(.57,1.26,tip+(grain-.53)*.46))*(1.-smoothstep(.78,1.40,y));
     }
     vec3 nebula(vec2 p,out float density){
       // Three differently moving layers of dust and gas, in one shared panorama.
@@ -169,19 +184,27 @@ if (skyToggle) {
       float scatterFold=pow(fold,2.)*(.32+.68*knots);
       float filigree=pow(max(0.,1.-abs(noise(d*2.7)-.46)*2.1),10.)*density;
       float attenuation=1.-smoothstep(.63,.76,n)*.58;
-      vec3 cobalt=vec3(.031,.125,.266);
-      vec3 dust=mix(cobalt,vec3(.292,.136,.056),clamp(amber*1.43+w.x*.8,0.,.88));
-      // Sculpt three eroded columns into the cached dust, lit from the back.
-      float columns=max(pillar(p,vec2(.49,.24),.023,.27,-.059,knots),
-        max(pillar(p,vec2(.563,.31),.017,.25,-.041,grain),
-            pillar(p,vec2(.616,.365),.015,.19,-.036,knots)));
-      density=max(density,columns*(.48+.31*n));
-      vec3 rock=mix(vec3(.017,.022,.039),dust*.63,smoothstep(.2,.73,n));
-      vec3 cloud=dust*(.25+density*1.51)*support + attenuation*
-        (mix(vec3(.055,.184,.37),vec3(.53,.223,.079),clamp(amber*1.38,0.,.90))
-        *(fold*.44+filigree*.40)*(.46+grain*.62))
-        +scatterFold*attenuation*mix(vec3(.10,.31,.51),vec3(.51,.26,.11),amber)*.44;
-      return mix(cloud,rock,columns*.73);
+      vec3 cobalt=vec3(.033,.143,.248);
+      vec3 ember=vec3(.31,.096,.050);
+      vec3 violet=vec3(.126,.069,.238);
+      float cool=fBm(d*.62+vec2(7.8,1.9));
+      vec3 coolDust=mix(cobalt,violet,smoothstep(.36,.72,cool)*.82);
+      vec3 dust=mix(coolDust,ember,clamp(amber*1.44+w.x,0.,.86));
+      // Different irregular silhouettes emerge from a shared cloud bank.
+      float columns=max(pillar(p,vec2(.485,.231),.028,.280,-.061,knots),
+        max(pillar(p,vec2(.565,.317),.021,.250,-.052,grain),
+            pillar(p,vec2(.625,.386),.016,.200,-.038,knots)));
+      float bank=smoothstep(.36,.79,blue)*density;
+      density=max(density,columns*(.56+.36*n));
+      float rim=smoothstep(.02,.29,columns)*(1.-smoothstep(.39,.82,columns));
+      vec3 opaque=mix(vec3(.011,.016,.030),dust*.55,smoothstep(.25,.73,n));
+      vec3 cloud=dust*(.18+density*1.55)*support + attenuation*
+        (mix(vec3(.062,.212,.42),vec3(.57,.225,.10),clamp(amber*1.39,0.,.92))
+        *(fold*.51+filigree*.49)*(.41+grain*.71))
+        +scatterFold*attenuation*mix(vec3(.10,.35,.49),vec3(.55,.263,.085),amber)*.48;
+      vec3 edgeLight=mix(vec3(.23,.54,.60),vec3(.69,.36,.12),smoothstep(.32,.78,knots));
+      return mix(cloud,opaque,max(columns*.86,bank*.48))
+        +rim*edgeLight*(.29+.58*grain);
     }
     vec3 disk(vec2 p,vec2 center,float radius,float tilt,float angle,vec3 col,float intensity,bool primary){
       vec2 q=rot(angle)*((p-center)*ratio/radius);
@@ -204,16 +227,17 @@ if (skyToggle) {
         // where it joins the foreground stream. No uniform neon outline.
         float side=smoothstep(-.08,.12,q.y);
         float ringCenter=mix(1.18,1.09,side);
-        float ringWidth=mix(.145,.084,side)+.32*aa;
+        float ringWidth=mix(.143,.069,side)+.20*aa;
         float lr=length(vec2(q.x*.975,q.y*(.93+.07*side)));
         float arcDistance=(lr-ringCenter)/ringWidth;
         float arc=exp(-arcDistance*arcDistance);
         float breakup=grain*(.66+.34*eddies);
-        float wrap=arc*(1.-silhouette)*breakup*mix(1.,.38,side);
+        float band=.69+.31*sin(lr*56.+eddies*4.+sin(a*2.)*.6);
+        float wrap=arc*(1.-silhouette)*breakup*band*mix(1.,.51,side);
         float halo=exp(-abs(lr-ringCenter)*6.3)*(1.-silhouette)*.16;
         float lift=.19-.054*q.x*q.x;
         float offset=q.y-lift;
-        float spread=.075+.020*abs(q.x)+.55*aa;
+        float spread=.06+.026*abs(q.x)+.29*aa;
         float streak=.56+.44*noise(vec2(q.x*8.7-time*.23,offset*30.+eddies*1.3));
         float scaled=offset/spread;
         float cross=exp(-scaled*scaled)*streak*
@@ -221,9 +245,10 @@ if (skyToggle) {
         float wisps=exp(-abs(offset)*7.5)*sheet*.44;
         float hot=(wrap*1.20+cross*1.19+halo+wisps)*doppler;
         float broad=(sheet*.77+wrap*.34+halo*.65)*doppler;
-        vec3 copper=vec3(1.,.30,.089)*broad;
-        vec3 cream=mix(vec3(1.,.58,.28),vec3(1.,.91,.77),smoothstep(.13,.93,hot))*hot;
-        return col*(1.-silhouette*intensity*.992)+(copper+cream)*intensity;
+        vec3 copper=mix(vec3(1.,.32,.102),vec3(.18,.44,.78),side*.47+lensActs.z*.13)*broad;
+        vec3 cream=mix(vec3(1.,.62,.38),vec3(1.,.93,.84),smoothstep(.13,1.02,hot))*hot;
+        float filament=exp(-abs(lr-1.028)/(aa*.55+.014))*(1.-silhouette)*.11;
+        return col*(1.-silhouette*intensity*.997)+(copper+cream+vec3(.67,.83,1.)*filament)*intensity;
       }
       // Lensed image of the far gas above the dark shadow.
       float lensR=length(vec2(q.x,q.y*(.83+.16*smoothstep(-.45,.65,q.y))));
@@ -255,12 +280,32 @@ if (skyToggle) {
     vec3 ignition(vec2 p,vec4 event,float density,float gain){
       vec2 d=(p-event.xy)*ratio;
       float r=length(d);
-      if(r>.091)return vec3(0.);
+      if(r>.157||event.z<.003)return vec3(0.);
       float energy=event.z,age=event.w;
-      float shell=1.-smoothstep(.005,mix(.029,.081,age),r);
-      float knot=exp(-r*180.)*(1.-smoothstep(.12,.79,age));
-      float veins=noise(d*100.+p*40.)*.43+.57;
-      return warm*(shell*density*.54*veins+knot*.50)*energy*gain;
+      float theta=atan(d.y,d.x);
+      float f=noise(d*62.+vec2(1.8,3.1));
+      float rays=.42+.58*noise(vec2(cos(theta),sin(theta))*9.2);
+      float expanding=mix(.008,.127,age);
+      float shellDist=(r-expanding*(.84+.25*rays))/(.006+age*.012);
+      float shell=exp(-shellDist*shellDist)*(.30+.70*rays)*(.34+.66*f);
+      float filaments=exp(-abs(r-expanding*.82)*58.)*pow(rays,3.)*f;
+      float first=1.-smoothstep(.055,.27,age);
+      float nucleus=exp(-r*257.)*first;
+      float wash=exp(-r*29.)*(.34+.66*density)*first;
+      vec3 hot=mix(vec3(.95,.22,.083),vec3(.44,.59,1.),smoothstep(.39,.77,rays));
+      return gain*energy*(hot*(shell*.77+filaments*.29)+vec3(.78,.85,1.)*nucleus*1.12
+        +vec3(.53,.42,.72)*wash*.43);
+    }
+    vec3 axialLight(vec2 p,vec2 at,float activity){
+      if(activity<.015)return vec3(0.);
+      vec2 d=rot(-.20)*((p-at)*ratio);
+      float width=.0017+.036*abs(d.y);
+      float x=(d.x-.009*sin(d.y*16.))/width;
+      if(abs(x)>3.1 || abs(d.y)>.45)return vec3(0.);
+      float mid=smoothstep(.052,.130,abs(d.y));
+      float beam=exp(-x*x*1.3)*exp(-abs(d.y)*6.4)*mid;
+      float spine=exp(-abs(x)*4.5)*exp(-abs(d.y)*4.5)*mid;
+      return (vec3(.065,.24,.59)*beam+vec3(.42,.67,1.)*spine*.31)*activity;
     }
     vec3 cradle(vec2 p,vec4 event,float density){
       vec2 q=(p-event.xy)*ratio;
@@ -293,30 +338,44 @@ if (skyToggle) {
       float beam=exp(-dot(dawnUv,dawnUv))*sceneActs.x;
       float rim=smoothstep(.12,.42,density)*(1.-smoothstep(.54,.87,density));
       gas+=vec3(.46,.225,.087)*beam*(.13+.87*rim);
+      // Apply the local lens warp only to far stars; the camera never moves.
       vec2 sky=uv*ratio;
-      float scatter=stars(sky,174.,.52)+stars(sky-vec2(.081,.041),78.,.59);
-      if(detail>.45)scatter+=stars(sky+vec2(.013,.006),263.,.39);
-      vec3 night=vec3(.009,.019,.048)+gas+vec3(.73,.82,1.)*scatter*(1.-density*.68);
+      vec2 offset=(uv-routes[0].xy)*ratio;
+      float lensRadius=routes[3].x;
+      float len2=dot(offset,offset);
+      float effect=1.-smoothstep(1.1,7.0,len2/(lensRadius*lensRadius));
+      sky-=offset*(lensRadius*lensRadius/(len2+lensRadius*lensRadius*.08))*.97*effect;
+      float scatter=stars(sky,166.,.47)+stars(sky-vec2(.081,.041),83.,.56);
+      if(detail>.45)scatter+=stars(sky+vec2(.013,.006),253.,.36);
+      float obscurity=exp(-density*1.75);
+      vec3 night=vec3(.006,.013,.030)+gas+vec3(.77,.84,1.)*scatter*obscurity;
       float farCover=1.-nearer.a*.68;
-      night+=farCover*galaxy(uv,routes[1].xy,.034,.56,.68,.115);
-      night+=farCover*galaxy(uv,routes[1].zw,.021,.43,-.83,.088);
-      night+=farCover*galaxy(uv,routes[2].xy,.036,.62,.63,.098);
-      night+=farCover*galaxy(uv,routes[2].zw,.023,.49,-.41,.108);
+      night+=farCover*.77*galaxy(uv,routes[1].xy,.038,.66,.68,.115);
+      night+=farCover*.50*galaxy(uv,routes[1].zw,.020,.43,-.83,.088);
+      // Two closer passes with independent apparent size and inclination.
+      night+=(.97-nearer.a*.44)*galaxy(uv,routes[2].xy,galaxyViews.x,galaxyViews.y,.63,.102);
+      night+=(.94-nearer.a*.51)*galaxy(uv,routes[2].zw,galaxyViews.z,galaxyViews.w,-.41,-.091);
       // A rare close encounter crosses the field. The bridge and remnant
       // are a depiction with compressed time, never orbiting lights drawn
       // on top of the text.
       vec2 cp=convergence.xy;
       float stage=convergence.z, window=convergence.w;
       if(window>.005){
-        vec2 separation=vec2(mix(.092,.006,stage),mix(-.026,.012,stage));
-        float before=1.-smoothstep(.62,.88,stage);
+        vec2 separation=vec2(mix(.082,.009,stage),mix(-.051,.016,stage))/vec2(sqrt(max(ratio.x,.44)),1.);
+        float before=1.-smoothstep(.64,.90,stage);
+        float companion=1.-smoothstep(.62,.98,stage);
+        vec2 bridgeP=(uv-cp)*ratio;
+        float bridge=exp(-abs(bridgeP.y+.25*bridgeP.x+.019*sin(bridgeP.x*33.))*78.)*
+          exp(-abs(bridgeP.x)*11.)*before*smoothstep(.19,.66,stage);
+        night+=vec3(.24,.11,.071)*bridge*window*farCover;
         night+=farCover*window*(before*(
-          galaxy(uv,cp-separation,.031,.71,-.5+stage,.105)+
-          galaxy(uv,cp+separation,.027,.63,.8-stage,.112))
-          +(1.-before)*galaxy(uv,cp,.044,.49,.24,.078));
+          galaxy(uv,cp-separation,.056,.77,-.5+stage,.103)+
+          galaxy(uv,cp+separation,.042,.47,.8-stage,-.110))
+          +(1.-before)*galaxy(uv,cp,.069,.65,.24,.078)
+          +.57*companion*galaxy(uv,cp+vec2(-.038,.090),.033,.58,-.58,.068));
       }
       if(sceneActs.z>.005){
-        night+=farCover*sceneActs.z*galaxy(uv,vec2(.69+sceneActs.y*.18,.63-sceneActs.y*.14),.035,.54,.46,.14);
+        night+=farCover*sceneActs.z*.76*galaxy(uv,vec2(.70+sceneActs.y*.14,.66-sceneActs.y*.12),.047,.38,.46,.14);
       }
       night+=binaryStar(uv,nearer.a)*(.40+.60*sceneActs.w);
       if(cloudLight.z>.002){
@@ -330,7 +389,8 @@ if (skyToggle) {
         }
       }
       night+=cradle(uv,stellarEvents[0],density)+.65*cradle(uv,stellarEvents[1],density);
-      night+=ignition(uv,stellarEvents[2],density,1.0);
+      night+=ignition(uv,stellarEvents[2],density,1.15)*(.38+.62*obscurity);
+      night+=axialLight(uv,routes[0].xy,lensActs.x)*(1.-density*.64);
       // A dim diffuse remnant survives after the transient fades.
       vec2 rem=(uv-vec2(.505,.708))*ratio;
       float dist=length(rem);
@@ -339,7 +399,8 @@ if (skyToggle) {
       night+=warm*(ember*(.72+.28*knots)+.46*exp(-dist*135.));
       vec3 beforeDisk=night;
       night=disk(uv,routes[0].xy,routes[3].x,.244,-.20,night,.98,true);
-      float veil=smoothstep(.20,.65,nearer.a)*routes[3].y;
+      float veil=1.-exp(-routes[3].y*pow(max(0.,nearer.a),1.55)*2.9);
+      veil=clamp(veil+lensActs.y*smoothstep(.31,.83,nearer.a)*.65,0.,.98);
       night=mix(night,beforeDisk,veil);
       vec2 low=routes[0].zw;
       float k=time*.148;
@@ -347,7 +408,8 @@ if (skyToggle) {
       float apparent=smoothstep(.012,.027,length(sep*ratio));
       if(apparent>.004) night=disk(uv,low+sep,.009,.28,.32,night,apparent*routes[3].w*.73,false);
       night=disk(uv,low,.014,.266,-.24,night,routes[3].z,false);
-      gl_FragColor=vec4(1.-exp(-night*1.55),1.);
+      // Preserve black sky while compressing highlights above nominal white.
+      gl_FragColor=vec4(1.-exp(-max(night,vec3(0.))*1.52),1.);
     }`;
   const events=new Float32Array(12),routes=new Float32Array(16);
   let fieldTex=null,blankTex=null,fieldFbo=null,fieldW=0,fieldH=0,fieldRow=0,fieldComplete=false;
@@ -399,14 +461,20 @@ if (skyToggle) {
     routes.set([
       (narrow?.729:.718)+h[0]*(narrow?.082:.154),(narrow?.422:.455)+h[1]*(narrow?.130:.175)+.085*Math.sin(wall*.028),.773+s0[0]*.137,.799+s0[1]*.083,
       .235+g1[0]*.135,.295+g1[1]*.121,.465+g2[0]*.151,.208+g2[1]*.094,
-      .214+g3[0]*.122,.735+g3[1]*.128,.625+g4[0]*.132,.802+g4[1]*.114,
+      (narrow?.38:.30)+g3[0]*(narrow?.113:.183),.745+g3[1]*.16,(narrow?.694:.735)+g4[0]*.105,.755+g4[1]*.140,
       (narrow?.091:.136)*(1+.13*h[1]),.62+.38*veil.light,.30+.57*duet.light,.12+.88*duet.light
     ]);
     gl.uniform4fv(loc.routes,routes);
+    const approach=.5+.5*Math.cos(wall*.060+.9);
+    const flyby=.5+.5*Math.cos(wall*.044+3.1);
+    gl.uniform4f(loc.galaxy,(narrow?.066:.078)+(narrow?.063:.084)*approach,.66+.24*approach,
+      (narrow?.038:.047)+(narrow?.044:.068)*flyby,.34+.38*flyby);
     const dawning=windowAt(137,29,39,18,44,24);
     const visitor=windowAt(157,63,56,18,47,22);
     const starlight=windowAt(74,17,53,5,24,19);
     gl.uniform4f(loc.scene,dawning.light,dawning.progress,visitor.light,starlight.light);
+    const jet=windowAt(211,62,81,13,44,22);
+    gl.uniform4f(loc.lens,jet.light,veil.light,.5+.5*Math.sin(movie*.035),0.);
     const gasSites=[[.28,.55],[.57,.77],[.79,.32],[.39,.69]];
     const gas=gasSites[Math.floor(rand(puff.slot,41)*gasSites.length)];
     gl.uniform4f(loc.light,gas[0],gas[1],puff.light*.62,puff.progress);
@@ -509,7 +577,7 @@ if (skyToggle) {
     gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     const u=name=>gl.getUniformLocation(program,name);
     loc={time:u('time'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
-      scene:u('sceneActs'),atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
+      scene:u('sceneActs'),lens:u('lensActs'),galaxy:u('galaxyViews'),atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
     const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     fieldW=Math.min(software?320:640,Math.floor(maximum/1.5));
     fieldH=Math.round(fieldW*1.5);
