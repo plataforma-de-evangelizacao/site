@@ -59,7 +59,7 @@ if (skyToggle) {
   const nova = new Float32Array(8), cloud = new Float32Array(4);
   const clouds = [[.49,.81,.11],[.70,.755,.10],[.32,.845,.105],[.61,.344,.09],[.58,.875,.096],[.26,.317,.10]];
   // Mostly lower clouds, with the upper sky getting an occasional pulse.
-  const cloudIntervals = [12,14,11,15,13,10];
+  const cloudInterval = 5;
   const vertex = `
     attribute vec2 position;
     varying vec2 uv;
@@ -130,8 +130,8 @@ if (skyToggle) {
         float r=length(p);
         if(r<cloudLight.z*2.1) {
           float spread=1.-smoothstep(cloudLight.z*.22,cloudLight.z*2.1,r);
-          float dust=smoothstep(.10,.47,dot(col,vec3(.21,.72,.07)));
-          col+=vec3(.32,.49,.72)*spread*dust*cloudLight.w*smoothstep(.155,.22,radius);
+          float dust=smoothstep(.04,.38,dot(col,vec3(.21,.72,.07)));
+          col+=vec3(.46,.63,.84)*spread*dust*cloudLight.w*smoothstep(.155,.22,radius);
         }
       }
 
@@ -146,10 +146,13 @@ if (skyToggle) {
         float edge=smoothstep(.148,.182,radius);
         float envelope=smoothstep(.17,.21,r)*(1.-smoothstep(.25,.55,r));
         float dustLight=smoothstep(.07,.48,dot(col,vec3(.21,.72,.07)));
-        float ribbon=.5+.5*sin(4.*a+19.*r+t*1.51);
-        col*=1.+.18*envelope*edge*dustLight*(ribbon-.38);
+        float phase=a-t*.63+2.45*r;
+        float ribbon=pow(.5+.5*cos(phase),4.)+.52*pow(.5+.5*cos(phase-2.35),6.);
+        float br=(r-.30)*7.5;
+        float band=exp(-br*br);
+        col*=1.+.31*band*edge*dustLight*(ribbon-.40);
         col+=mix(vec3(.29,.48,.72),vec3(.72,.46,.25),.5+.5*sin(a+t*.044))
-              *arms*(.34+.66*knots)*envelope*edge*.34;
+              *envelope*edge*(arms*(.34+.66*knots)*.29+ribbon*band*(.06+.31*dustLight));
       }
 
       // Stars have sub-pixel-aware, soft point-spread profiles, no hard dots.
@@ -196,16 +199,10 @@ if (skyToggle) {
         i===0 && n%3===0 ? .121 : .12+.69*seed(n+4),
         .023+u*.105, .64*ramp(0,.16,u)*(1-ramp(.16,.8,u))],i*4);
     }
-    const round=Math.floor(cloudClock/75);
-    let elapsed=cloudClock-round*75, region=0;
-    while(region<cloudIntervals.length-1 && elapsed>=cloudIntervals[region]) {
-      elapsed-=cloudIntervals[region++];
-    }
-    const c=clouds[region];
-    const cycle=round*clouds.length+region;
-    const onset=.5;
-    const length=5.8+seed(cycle+91)*2;
-    const glow=.36*ramp(onset,onset+1.8,elapsed)*(1-ramp(onset+2.35,onset+length,elapsed));
+    const cycle=Math.floor(cloudClock/cloudInterval);
+    const elapsed=cloudClock-cycle*cloudInterval;
+    const c=clouds[cycle%clouds.length];
+    const glow=(.50+.09*seed(cycle+91))*ramp(.15,1.0,elapsed)*(1-ramp(1.25,3.9,elapsed));
     cloud.set([c[0],c[1],c[2],glow]);
     gl.uniform4fv(uniforms.cloud,cloud);
     gl.uniform1f(uniforms.t, flowClock);
