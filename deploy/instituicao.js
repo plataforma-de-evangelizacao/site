@@ -89,6 +89,7 @@ if (skyToggle) {
     uniform vec4 routes[4];
     uniform vec4 convergence;
     uniform vec4 cloudLight;
+    uniform vec4 sceneActs;
     uniform vec2 ratio;
     const vec3 cold=vec3(.12,.34,.75);
     const vec3 warm=vec3(1.,.49,.20);
@@ -132,14 +133,22 @@ if (skyToggle) {
       if(r>1.46)return vec3(0.);
       float theta=atan(d.y,d.x);
       float twist=theta*2.-4.15*log(max(.077,r))+time*speed;
-      float arms=pow(.5+.5*cos(twist),4.);
-      float grains=.58+.42*noise(rot(time*speed*.4)*d*47.);
+      float arms=pow(.5+.5*cos(twist+noise(d*11.)*.63),3.8);
+      float grains=.42+.58*noise(rot(time*speed*.5)*d*47.);
       float fall=1.-smoothstep(.55,1.36,r);
       float core=exp(-r*7.);
       float glow=exp(-r*2.35)*(.24+.76*arms)*fall*grains;
       float lanes=pow(.5+.5*cos(twist-.58),13.)*fall;
       return vec3(.77,.43,.23)*core*.83+cold*glow*.96
         +vec3(.94,.63,.38)*lanes*glow*.65;
+    }
+    float pillar(vec2 p,vec2 at,float width,float height,float lean,float grain){
+      vec2 v=p-at;
+      float y=v.y/height;
+      float axis=lean*y+.009*sin(5.5*y)+.014*(grain-.5);
+      float edge=abs(v.x-axis)/(width*(.65+.35*smoothstep(.0,.95,y)));
+      float tip=sqrt(edge*edge+pow(-min(y,0.)*7.,2.));
+      return (1.-smoothstep(.57,1.34,tip))*(1.-smoothstep(.71,1.36,y));
     }
     vec3 nebula(vec2 p,out float density){
       // Three differently moving layers of dust and gas, in one shared panorama.
@@ -162,16 +171,24 @@ if (skyToggle) {
       float attenuation=1.-smoothstep(.63,.76,n)*.58;
       vec3 cobalt=vec3(.031,.125,.266);
       vec3 dust=mix(cobalt,vec3(.292,.136,.056),clamp(amber*1.43+w.x*.8,0.,.88));
-      return dust*(.25+density*1.51)*support + attenuation*
+      // Sculpt three eroded columns into the cached dust, lit from the back.
+      float columns=max(pillar(p,vec2(.49,.24),.023,.27,-.059,knots),
+        max(pillar(p,vec2(.563,.31),.017,.25,-.041,grain),
+            pillar(p,vec2(.616,.365),.015,.19,-.036,knots)));
+      density=max(density,columns*(.48+.31*n));
+      vec3 rock=mix(vec3(.017,.022,.039),dust*.63,smoothstep(.2,.73,n));
+      vec3 cloud=dust*(.25+density*1.51)*support + attenuation*
         (mix(vec3(.055,.184,.37),vec3(.53,.223,.079),clamp(amber*1.38,0.,.90))
         *(fold*.44+filigree*.40)*(.46+grain*.62))
         +scatterFold*attenuation*mix(vec3(.10,.31,.51),vec3(.51,.26,.11),amber)*.44;
+      return mix(cloud,rock,columns*.73);
     }
-    vec3 disk(vec2 p,vec2 center,float radius,float tilt,float angle,vec3 col,float intensity){
+    vec3 disk(vec2 p,vec2 center,float radius,float tilt,float angle,vec3 col,float intensity,bool primary){
       vec2 q=rot(angle)*((p-center)*ratio/radius);
       if(abs(q.x)>4.9||abs(q.y)>2.65)return col;
       float r=length(q),a=atan(q.y,q.x);
-      float silhouette=1.-smoothstep(.96,1.015,r);
+      float aa=primary ? max(.024,.044/(.38+.62*detail)) : .055;
+      float silhouette=1.-smoothstep(1.-aa,1.+aa,r);
       float lane=length(vec2(q.x,q.y/tilt));
       float rate=.63/pow(max(lane,1.01),1.5);
       float orbitPhase=a-time*rate;
@@ -181,6 +198,33 @@ if (skyToggle) {
       float grain=.43+.40*smoothstep(.15,.85,eddies)+.17*filaments*eddies;
       float born=smoothstep(1.01,1.24,lane)*(1.-smoothstep(2.52,4.55,lane));
       float sheet=born*grain*exp(-max(0.,lane-1.05)*.82)*(1.-silhouette);
+      float doppler=.64+.36*(1.-smoothstep(-1.75,1.67,q.x));
+      if(primary){
+        // A broad curved image of the far disk, asymmetric and brightest
+        // where it joins the foreground stream. No uniform neon outline.
+        float side=smoothstep(-.08,.12,q.y);
+        float ringCenter=mix(1.18,1.09,side);
+        float ringWidth=mix(.145,.084,side)+.32*aa;
+        float lr=length(vec2(q.x*.975,q.y*(.93+.07*side)));
+        float arcDistance=(lr-ringCenter)/ringWidth;
+        float arc=exp(-arcDistance*arcDistance);
+        float breakup=grain*(.66+.34*eddies);
+        float wrap=arc*(1.-silhouette)*breakup*mix(1.,.38,side);
+        float halo=exp(-abs(lr-ringCenter)*6.3)*(1.-silhouette)*.16;
+        float lift=.19-.054*q.x*q.x;
+        float offset=q.y-lift;
+        float spread=.075+.020*abs(q.x)+.55*aa;
+        float streak=.56+.44*noise(vec2(q.x*8.7-time*.23,offset*30.+eddies*1.3));
+        float scaled=offset/spread;
+        float cross=exp(-scaled*scaled)*streak*
+          (1.-smoothstep(.55,3.6,abs(q.x)));
+        float wisps=exp(-abs(offset)*7.5)*sheet*.44;
+        float hot=(wrap*1.20+cross*1.19+halo+wisps)*doppler;
+        float broad=(sheet*.77+wrap*.34+halo*.65)*doppler;
+        vec3 copper=vec3(1.,.30,.089)*broad;
+        vec3 cream=mix(vec3(1.,.58,.28),vec3(1.,.91,.77),smoothstep(.13,.93,hot))*hot;
+        return col*(1.-silhouette*intensity*.992)+(copper+cream)*intensity;
+      }
       // Lensed image of the far gas above the dark shadow.
       float lensR=length(vec2(q.x,q.y*(.83+.16*smoothstep(-.45,.65,q.y))));
       float rear=exp(-abs(lensR-1.12)*13.5)*(1.-silhouette);
@@ -193,7 +237,6 @@ if (skyToggle) {
       float frontFlakes=.40+.60*noise(vec2(q.x*13.-time*.55,dy*53.+eddies*2.));
       float front=exp(-(dy*dy*320.))*
         (1.-smoothstep(.26,2.72,abs(q.x)))*frontFlakes;
-      float doppler=.64+.36*(1.-smoothstep(-1.75,1.67,q.x));
       float diffuseRear=rear*.17*grain;
       float emission=(sheet*.96+rear*arcGrain*.60+diffuseRear+ray+front*.85)*doppler;
       vec3 gold=mix(vec3(.83,.22,.05),vec3(1.0,.79,.49),clamp(emission*1.12,0.,1.));
@@ -246,12 +289,16 @@ if (skyToggle) {
       vec4 farther=texture2D(dustAtlas,vec2(farUV.x,1.-farUV.y));
       density=nearer.a*.76+farther.a*.24;
       vec3 gas=nearer.rgb*.78+farther.rgb*.22;
+      vec2 dawnUv=(nearUV-vec2(.673+sceneActs.y*.069,.263))*vec2(3.85,6.75);
+      float beam=exp(-dot(dawnUv,dawnUv))*sceneActs.x;
+      float rim=smoothstep(.12,.42,density)*(1.-smoothstep(.54,.87,density));
+      gas+=vec3(.46,.225,.087)*beam*(.13+.87*rim);
       vec2 sky=uv*ratio;
       float scatter=stars(sky,174.,.52)+stars(sky-vec2(.081,.041),78.,.59);
       if(detail>.45)scatter+=stars(sky+vec2(.013,.006),263.,.39);
       vec3 night=vec3(.009,.019,.048)+gas+vec3(.73,.82,1.)*scatter*(1.-density*.68);
       float farCover=1.-nearer.a*.68;
-      night+=farCover*galaxy(uv,routes[1].xy,.028,.56,routes[1].z,.115);
+      night+=farCover*galaxy(uv,routes[1].xy,.034,.56,.68,.115);
       night+=farCover*galaxy(uv,routes[1].zw,.021,.43,-.83,.088);
       night+=farCover*galaxy(uv,routes[2].xy,.036,.62,.63,.098);
       night+=farCover*galaxy(uv,routes[2].zw,.023,.49,-.41,.108);
@@ -268,7 +315,10 @@ if (skyToggle) {
           galaxy(uv,cp+separation,.027,.63,.8-stage,.112))
           +(1.-before)*galaxy(uv,cp,.044,.49,.24,.078));
       }
-      night+=binaryStar(uv,nearer.a);
+      if(sceneActs.z>.005){
+        night+=farCover*sceneActs.z*galaxy(uv,vec2(.69+sceneActs.y*.18,.63-sceneActs.y*.14),.035,.54,.46,.14);
+      }
+      night+=binaryStar(uv,nearer.a)*(.40+.60*sceneActs.w);
       if(cloudLight.z>.002){
         vec2 f=(uv-cloudLight.xy)*ratio;
         float r=length(f*vec2(.64,1.0));
@@ -287,13 +337,16 @@ if (skyToggle) {
       float ember=exp(-dist*32.)*(.26+.74*density)*(.84+.16*sin(time*.12));
       float knots=noise(rem*192.+vec2(5.2,13.9));
       night+=warm*(ember*(.72+.28*knots)+.46*exp(-dist*135.));
-      night=disk(uv,routes[0].xy,routes[3].x,.244,-.14,night,routes[3].y);
+      vec3 beforeDisk=night;
+      night=disk(uv,routes[0].xy,routes[3].x,.244,-.20,night,.98,true);
+      float veil=smoothstep(.20,.65,nearer.a)*routes[3].y;
+      night=mix(night,beforeDisk,veil);
       vec2 low=routes[0].zw;
       float k=time*.148;
       vec2 sep=vec2(.027*cos(k)/max(.50,ratio.x),.016*sin(k));
       float apparent=smoothstep(.012,.027,length(sep*ratio));
-      if(apparent>.004) night=disk(uv,low+sep,.009,.28,.32,night,apparent*routes[3].w*.73);
-      night=disk(uv,low,.014,.266,-.24,night,routes[3].z);
+      if(apparent>.004) night=disk(uv,low+sep,.009,.28,.32,night,apparent*routes[3].w*.73,false);
+      night=disk(uv,low,.014,.266,-.24,night,routes[3].z,false);
       gl_FragColor=vec4(1.-exp(-night*1.55),1.);
     }`;
   const events=new Float32Array(12),routes=new Float32Array(16);
@@ -338,18 +391,22 @@ if (skyToggle) {
     events.set([.480+k*.029,.417+k*.016,-.67+k*.85,a.light,
       .638+l*.024,.330+l*.017,.92+l*.86,b.light,s[0],s[1],c.light,c.progress]);
     gl.uniform4fv(loc.events,events);
-    const h=route(151,77),s0=route(133,14),g1=route(187,31),g2=route(213,42),g3=route(173,63),g4=route(191,58);
+    const h=route(118,77),s0=route(119,14),g1=route(62,31),g2=route(83,42),g3=route(71,63),g4=route(97,58);
     const narrow=sw<700;
     const duet=windowAt(244,94,63,19,115,43);
     const veil=windowAt(287,33,18,21,17,34);
     const puff=windowAt(11.8,1,71,1.5,.33,2.4);
     routes.set([
-      (narrow?.729:.718)+h[0]*(narrow?.060:.111),(narrow?.382:.413)+h[1]*.096,.773+s0[0]*.137,.799+s0[1]*.083,
-      .165+g1[0]*.054,.244+g1[1]*.056,.394+g2[0]*.094,.176+g2[1]*.046,
-      .188+g3[0]*.062,.794+g3[1]*.055,.594+g4[0]*.073,.869+g4[1]*.055,
-      (narrow?.091:.136)*(1+.13*h[1]),.90-.66*veil.light,.30+.57*duet.light,.12+.88*duet.light
+      (narrow?.729:.718)+h[0]*(narrow?.082:.154),(narrow?.422:.455)+h[1]*(narrow?.130:.175)+.085*Math.sin(wall*.028),.773+s0[0]*.137,.799+s0[1]*.083,
+      .235+g1[0]*.135,.295+g1[1]*.121,.465+g2[0]*.151,.208+g2[1]*.094,
+      .214+g3[0]*.122,.735+g3[1]*.128,.625+g4[0]*.132,.802+g4[1]*.114,
+      (narrow?.091:.136)*(1+.13*h[1]),.62+.38*veil.light,.30+.57*duet.light,.12+.88*duet.light
     ]);
     gl.uniform4fv(loc.routes,routes);
+    const dawning=windowAt(137,29,39,18,44,24);
+    const visitor=windowAt(157,63,56,18,47,22);
+    const starlight=windowAt(74,17,53,5,24,19);
+    gl.uniform4f(loc.scene,dawning.light,dawning.progress,visitor.light,starlight.light);
     const gasSites=[[.28,.55],[.57,.77],[.79,.32],[.39,.69]];
     const gas=gasSites[Math.floor(rand(puff.slot,41)*gasSites.length)];
     gl.uniform4f(loc.light,gas[0],gas[1],puff.light*.62,puff.progress);
@@ -452,7 +509,7 @@ if (skyToggle) {
     gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     const u=name=>gl.getUniformLocation(program,name);
     loc={time:u('time'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
-      atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
+      scene:u('sceneActs'),atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
     const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     fieldW=Math.min(software?320:640,Math.floor(maximum/1.5));
     fieldH=Math.round(fieldW*1.5);
