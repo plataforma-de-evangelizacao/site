@@ -118,6 +118,10 @@ if (skyToggle) {
     uniform vec4 stellarEvents[3];
     uniform float time;
     uniform float detail;
+    uniform sampler2D dustAtlas;
+    uniform float dustPass;
+    uniform vec4 routes[4];
+    uniform vec4 convergence;
     const vec2 ratio=vec2(.6666667,1.);
     const vec3 cold=vec3(.12,.34,.75);
     const vec3 warm=vec3(1.,.49,.20);
@@ -250,29 +254,61 @@ if (skyToggle) {
     }
     void main(){
       float density=0.;
-      vec3 gas=nebula(uv,density);
+      // Render the multiscale dust field in horizontal strips when idle, then
+      // transport it at more than one depth without rerunning noise per pixel.
+      if(dustPass>.5){
+        vec3 cached=nebula(uv,density);
+        gl_FragColor=vec4(cached,density);
+        return;
+      }
+      float a=time*.021;
+      vec2 nearUV=uv+vec2(sin(a+uv.y*5.7)*.013,cos(a*.84+uv.x*6.2)*.011);
+      vec2 farUV=uv+vec2(-sin(a*.73+uv.y*4.4)*.018,sin(a*.49+uv.x*3.2)*.009);
+      vec4 nearer=texture2D(dustAtlas,vec2(nearUV.x,1.-nearUV.y));
+      vec4 farther=texture2D(dustAtlas,vec2(farUV.x,1.-farUV.y));
+      density=nearer.a*.76+farther.a*.24;
+      vec3 gas=nearer.rgb*.78+farther.rgb*.22;
       vec2 sky=uv*ratio;
       float scatter=stars(sky,174.,.52)+stars(sky-vec2(.081,.041),78.,.59);
       if(detail>.45)scatter+=stars(sky+vec2(.013,.006),263.,.39);
       vec3 night=vec3(.009,.019,.048)+gas+vec3(.73,.82,1.)*scatter*(1.-density*.68);
-      night+=galaxy(uv,vec2(.137+.015*sin(time*.061),.083+.007*cos(time*.049)),.026,.56,-.55,.13);
-      night+=galaxy(uv,vec2(.262-.018*sin(time*.033),.162+.011*sin(time*.053)),.020,.42,-.44,.14);
-      night+=galaxy(uv,vec2(.179+.025*cos(time*.048),.791+.011*sin(time*.039)),.036,.62,.63,.10);
-      night+=galaxy(uv,vec2(.608-.012*cos(time*.034),.882+.006*cos(time*.047)),.022,.49,-.41,.19);
+      float farCover=1.-nearer.a*.68;
+      night+=farCover*galaxy(uv,routes[1].xy,.028,.56,routes[1].z,.115);
+      night+=farCover*galaxy(uv,routes[1].zw,.021,.43,-.83,.088);
+      night+=farCover*galaxy(uv,routes[2].xy,.036,.62,.63,.098);
+      night+=farCover*galaxy(uv,routes[2].zw,.023,.49,-.41,.108);
+      // A rare close encounter crosses the field. The bridge and remnant
+      // are a depiction with compressed time, never orbiting lights drawn
+      // on top of the text.
+      vec2 cp=convergence.xy;
+      float stage=convergence.z, window=convergence.w;
+      if(window>.005){
+        vec2 separation=vec2(mix(.092,.006,stage),mix(-.026,.012,stage));
+        float before=1.-smoothstep(.62,.88,stage);
+        night+=farCover*window*(before*(
+          galaxy(uv,cp-separation,.031,.71,-.5+stage,.105)+
+          galaxy(uv,cp+separation,.027,.63,.8-stage,.112))
+          +(1.-before)*galaxy(uv,cp,.044,.49,.24,.078));
+      }
       night+=cradle(uv,stellarEvents[0],density)+.65*cradle(uv,stellarEvents[1],density);
       night+=ignition(uv,stellarEvents[2],density,1.0);
       // A dim diffuse remnant survives after the transient fades.
-      night+=warm*exp(-length((uv-vec2(.505,.772))*ratio)*29.)*density*.39;
-      night=disk(uv,vec2(.692,.184),.058,.244,-.14,night,.98);
-      vec2 low=vec2(.767+.020*sin(time*.071),.873+.013*sin(time*.055+1.3));
+      vec2 rem=(uv-vec2(.505,.772))*ratio;
+      float dist=length(rem);
+      float ember=exp(-dist*32.)*(.26+.74*density)*(.84+.16*sin(time*.12));
+      float knots=noise(rem*192.+vec2(5.2,13.9));
+      night+=warm*(ember*(.72+.28*knots)+.46*exp(-dist*135.));
+      night=disk(uv,routes[0].xy,.058,.244,-.14,night,.98);
+      vec2 low=routes[0].zw;
       float k=time*.148;
       vec2 sep=vec2(.036*cos(k),.013*sin(k));
       float apparent=smoothstep(.011,.024,length(sep*ratio));
-      if(apparent>.004) night=disk(uv,low+sep,.0072,.28,.32,night,apparent*.73);
+      if(apparent>.004) night=disk(uv,low+sep,.0072,.28,.32,night,apparent*routes[3].w*.73);
       night=disk(uv,low,.0105,.266,-.24,night,.93);
       gl_FragColor=vec4(1.-exp(-night*1.55),1.);
     }`;
-  const events=new Float32Array(12);
+  const events=new Float32Array(12),routes=new Float32Array(16);
+  let fieldTex=null,blankTex=null,fieldFbo=null,fieldW=0,fieldH=0,fieldRow=0,fieldComplete=false;
   let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0;
   let movie=clockOrigin%1800,wall=clockOrigin;
   let sizeBias=1,slow=0,resizePending=false,software=false,detail=1;
@@ -292,6 +328,15 @@ if (skyToggle) {
     return {slot,light:ramp(elapsed,0,attack)*(1-ramp(elapsed,attack+hold,attack+hold+release)),
       progress:ramp(elapsed,0,attack+hold+release)};
   }
+  function route(period,seed){
+    const slot=Math.floor(wall/period);
+    const u=(wall-slot*period)/period;
+    const blend=u*u*u*(u*(u*6-15)+10);
+    return [
+      lerp(rand(slot,seed),rand(slot+1,seed),blend)*2-1,
+      lerp(rand(slot,seed+73),rand(slot+1,seed+73),blend)*2-1
+    ];
+  }
   function activity(){
     const a=windowAt(179,28,19,16,52,34),b=windowAt(241,89,37,23,72,38);
     const c=windowAt(331,12,59,11,29,96);
@@ -304,6 +349,19 @@ if (skyToggle) {
     events.set([.480+k*.029,.417+k*.016,-.67+k*.85,a.light,
       .638+l*.024,.330+l*.017,.92+l*.86,b.light,s[0],s[1],c.light,c.progress]);
     gl.uniform4fv(loc.events,events);
+    const h=route(151,77),s0=route(133,14),g1=route(187,31),g2=route(213,42),g3=route(173,63),g4=route(191,58);
+    const narrow=sw<700;
+    const duet=windowAt(244,94,63,19,115,43);
+    routes.set([
+      (narrow?.665:.627)+h[0]*(narrow?.052:.083),.186+h[1]*(narrow?.027:.046),.763+s0[0]*.050,.864+s0[1]*.036,
+      .140+g1[0]*.044,.099+g1[1]*.036,.284+g2[0]*.062,.176+g2[1]*.043,
+      .174+g3[0]*.062,.784+g3[1]*.055,.563+g4[0]*.073,.877+g4[1]*.055,
+      0,0,0,.31+.69*duet.light
+    ]);
+    gl.uniform4fv(loc.routes,routes);
+    const meeting=windowAt(286,53,16,15,79,31);
+    gl.uniform4f(loc.convergence,.54+(.18*rand(meeting.slot,16)),.53+(.15*rand(meeting.slot,42)),meeting.progress,meeting.light);
+
   }
   function fit(){
     const aspect=sw/Math.max(1,sh);
@@ -312,7 +370,30 @@ if (skyToggle) {
     canvas.height=Math.max(1,Math.round(canvas.width/aspect));
     gl.viewport(0,0,canvas.width,canvas.height);
   }
+  function bakeStrip(){
+    if(fieldComplete)return true;
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,blankTex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fieldFbo);
+    gl.uniform1f(loc.pass,1);gl.uniform1f(loc.time,8.6);
+    gl.uniform1f(loc.detail,software?.53:1);
+    gl.uniform4f(loc.view,0,0,1,1);
+    gl.viewport(0,0,fieldW,fieldH);
+    gl.enable(gl.SCISSOR_TEST);
+    const rows=Math.min(software?52:104,fieldH-fieldRow);
+    gl.scissor(0,fieldRow,fieldW,rows);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    fieldRow+=rows;
+    fieldComplete=fieldRow>=fieldH;
+    gl.viewport(0,0,canvas.width,canvas.height);
+    return fieldComplete;
+  }
   function drawVisible(){
+    if(!fieldComplete)return;
+    gl.uniform1f(loc.pass,0);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fieldTex);
+    gl.uniform1i(loc.atlas,0);
     const p=progress();
     gl.uniform4f(loc.view,-pan(p)/W,p*extent*scrollShare/H,sw/W,sh/H);
     gl.uniform1f(loc.time,movie);
@@ -333,7 +414,8 @@ if (skyToggle) {
   function pulse(now){
     raf=0;
     if(!ready||!playing()){prev=0;return;}
-    if(!prev)prev=now-40;
+    if(!fieldComplete){bakeStrip();raf=requestAnimationFrame(pulse);return;}
+    if(!prev)prev=now-50;
     const elapsed=now-prev;
     if(elapsed>=47){
       if(elapsed>83)slow++;else slow=Math.max(0,slow-1);
@@ -373,7 +455,31 @@ if (skyToggle) {
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
     const attr=gl.getAttribLocation(program,'vertex');
     gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
-    loc={time:gl.getUniformLocation(program,'time'),events:gl.getUniformLocation(program,'stellarEvents[0]'),detail:gl.getUniformLocation(program,'detail'),view:gl.getUniformLocation(program,'viewportMap')};
+    const u=name=>gl.getUniformLocation(program,name);
+    loc={time:u('time'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
+      atlas:u('dustAtlas'),pass:u('dustPass'),routes:u('routes[0]'),convergence:u('convergence')};
+    const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    fieldW=Math.min(software?320:640,Math.floor(maximum/1.5));
+    fieldH=Math.round(fieldW*1.5);
+    fieldTex=gl.createTexture();blankTex=gl.createTexture();fieldFbo=gl.createFramebuffer();
+    if(!fieldTex||!blankTex||!fieldFbo||fieldW<64){showStatic();return;}
+    gl.bindTexture(gl.TEXTURE_2D,blankTex);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
+    gl.bindTexture(gl.TEXTURE_2D,fieldTex);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,fieldW,fieldH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fieldFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fieldTex,0);
+    const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.bindTexture(gl.TEXTURE_2D,null);
+    if(!complete){showStatic();return;}
+    fieldRow=0;fieldComplete=false;
     fit();canvas.hidden=false;ready=true;wake();
   }
   function wake(){
