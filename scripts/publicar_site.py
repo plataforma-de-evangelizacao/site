@@ -42,9 +42,17 @@ if (aurora / "index.html").is_file():
                 raise RuntimeError("Estrutura da abertura da Plataforma não encontrada")
             institution_return = ('<div class="pge-return-bar"><div class="container">'
                                   '<a href="./" id="voltar-instituicao">'
-                                  '<span aria-hidden="true">&#8592;</span> Voltar à Instituição Alfa e Ômega'
+                                  '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">'
+                                  '<path d="M19 12H5m6-6-6 6 6 6" stroke="currentColor" stroke-width="1.9" '
+                                  'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+                                  '<img src="assets/alfa-omega-gelo-32.png" width="22" height="22" alt="">'
+                                  '<span>Voltar à Instituição Alfa e Ômega</span>'
                                   '</a></div></div>')
             html = html.replace(main_opening, institution_return + main_opening, 1)
+            style = output / "assets" / "pge-home-orbita.css"
+            style_version = hashlib.sha256(style.read_bytes()).hexdigest()[:12]
+            html = html.replace('href="assets/pge-home-orbita.css"',
+                                'href="assets/pge-home-orbita.css?v=' + style_version + '"', 1)
             html = html.replace(mobile_menu, mobile_menu + '<a href="./">Instituição Alfa e Ômega</a>', 1)
             html = html.replace('<nav aria-label="Informações da plataforma">', '<nav aria-label="Informações da plataforma"><a href="./">Instituição Alfa e Ômega</a>', 1)
             html = html.replace("</head>", '<script defer src="assets/legacy-links.js"></script></head>', 1)

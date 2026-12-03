@@ -1,23 +1,33 @@
 .pge-home .pge-home-brand-icon{border-radius:7px;flex:none}
 .pge-home #inicio .hero-content{padding-block:clamp(32px,6vw,75px) clamp(28px,5vw,62px)}
 .pge-home-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);align-items:center;gap:clamp(20px,5vw,58px);text-align:left}
-.pge-return-bar{background:#0a1629;border-block:1px solid #243b55;color:#c1eaff}
-.pge-return-bar a{display:inline-flex;align-items:center;gap:.55rem;padding:9px 0;min-height:42px;font-size:.88rem;font-weight:650;text-decoration:none}
-.pge-return-bar a:hover{text-decoration:underline;text-underline-offset:.22em}
+.pge-return-bar{background:#091529;border-bottom:1px solid #243b55;color:#e1f4ff}
+.pge-return-bar>.container{padding-block:9px}
+.pge-return-bar a{display:inline-flex;align-items:center;gap:.55rem;padding:.45rem .85rem;min-height:42px;max-width:100%;border:1px solid #426788;border-radius:11px;background:linear-gradient(140deg,#182e49,#102139);color:inherit;box-shadow:0 4px 12px #0003;font-size:.84rem;font-weight:650;text-decoration:none;line-height:1.25}
+.pge-return-bar a:hover{background:#23446a;border-color:#79b9e8;color:#fff}
+.pge-return-bar a:focus-visible{outline:2px solid #9edbff;outline-offset:3px}
+.pge-return-bar a svg,.pge-return-bar a img{flex:none}
+.pge-return-bar a img{border-radius:5px}
 :root[data-theme="light"] .pge-return-bar{background:#edf7ff;border-color:#bacfe1;color:#173e61}
+:root[data-theme="light"] .pge-return-bar a{background:#f7fcff;border-color:#8fb3cf}
+:root[data-theme="light"] .pge-return-bar a:hover{background:#dbeeff;color:#0b2b4a}
 .pge-home-copy .hero-kicker{margin:0 0 .5rem}
 .pge-home-copy #hero-title{font-size:clamp(2.65rem,6vw,5.3rem);line-height:1.04;letter-spacing:-.055em;margin:1rem 0}
 .pge-home-copy .hero-intro{margin-inline:0;max-width:48ch}
 .pge-home-copy .hero-search{max-width:35rem;margin:1.3rem 0 .45rem}
 .pge-home-copy .search-hint{margin-inline:0}
 .pge-home-copy .hero-actions{justify-content:flex-start;margin:1.25rem 0 0}
-.pge-home-emblem{margin:0 auto;width:min(100%,380px);aspect-ratio:1}
-.pge-home-emblem img{display:block;width:100%;height:auto;mask-image:radial-gradient(ellipse at center,#000 53%,transparent 72%)}
+.pge-home-emblem{isolation:isolate;position:relative;display:grid;place-items:center;margin:0 auto;width:min(100%,480px);aspect-ratio:1}
+.pge-home-emblem::before,.pge-home-emblem::after{content:"";position:absolute;pointer-events:none;border-radius:50%}
+.pge-home-emblem::before{inset:2%;border:1px solid #64b1ff32;box-shadow:inset 0 0 65px #2b8ffc1d,0 0 52px #2b8ffc22}
+.pge-home-emblem::after{inset:8%;border:1px solid #a4d9ff1a}
+.pge-home-emblem img{z-index:1;display:block;width:100%;height:auto;transform:scale(1.1);mask-image:radial-gradient(ellipse at center,#000 52%,transparent 72%);mix-blend-mode:screen}
+:root[data-theme="light"] .pge-home-emblem img{mix-blend-mode:normal}
 .pge-home #estudo-diario{scroll-margin-top:6.5rem}
 .pge-home #caminhos{padding-top:2.8rem;scroll-margin-top:6rem}
 @media(max-width:720px){
  .pge-home-grid{grid-template-columns:minmax(0,1fr)}
- .pge-home-emblem{width:min(66vw,210px)}
+ .pge-home-emblem{width:min(71vw,260px)}
  .pge-home-copy .hero-actions{flex-direction:row;max-width:none;flex-wrap:wrap}
  .pge-home-copy .hero-actions .button{width:auto}
  .pge-home-copy .hero-intro br{display:none}
