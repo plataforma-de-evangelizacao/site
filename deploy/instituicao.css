@@ -194,3 +194,71 @@
   .institution.sky-ready.sky-enter .institute-emblem img{animation:none}
   .inst-sky-toggle{display:none}
 }
+
+
+/* A fixed camera window over three regions; scroll changes the composition. */
+.inst-sky-chapter{
+  position:absolute;
+  inset:0;
+  overflow:hidden;
+  opacity:var(--sky-opacity,0);
+  background:#030913;
+}
+.inst-sky-chapter-art{
+  position:absolute;
+  inset:-6% 0;
+  width:100%;
+  height:112%;
+  object-fit:cover;
+  object-position:54% center;
+  transform:translate3d(0,var(--sky-shift,0px),0) scale(1.02);
+}
+.inst-sky-chapter--horizon .inst-sky-chapter-art{object-position:65% center}
+.inst-sky-chapter-lights,.inst-sky-chapter-echo{
+  position:absolute;
+  inset:-3%;
+  content:"";
+  pointer-events:none;
+  opacity:0;
+  mix-blend-mode:screen;
+}
+.inst-sky-chapter--pillars .inst-sky-chapter-lights{
+  background:
+    radial-gradient(ellipse 24% 16% at 59% 67%,#8bb8ff8c,#6b8fc028 45%,transparent 83%),
+    radial-gradient(ellipse 22% 16% at 25% 89%,#deb18a73,#6d78b028 50%,transparent 84%);
+}
+.inst-sky-chapter--horizon .inst-sky-chapter-lights{
+  background:
+    radial-gradient(ellipse 24% 19% at 26% 72%,#ffc59696,#987bb331 49%,transparent 86%),
+    radial-gradient(ellipse 18% 15% at 73% 44%,#a9d8ff72,#658ec429 49%,transparent 83%);
+}
+.inst-sky-chapter-echo{
+  background:radial-gradient(ellipse 17% 13% at 61% 84%,#bad4ff9e,#6b91d02b 43%,transparent 88%);
+}
+.institution.sky-ready .inst-sky-chapter.is-visible .inst-sky-chapter-lights{
+  animation:inst-chapter-pulse 5s ease-in-out infinite;
+}
+.institution.sky-ready .inst-sky-chapter.is-visible .inst-sky-chapter-echo{
+  animation:inst-chapter-echo 5s ease-in-out infinite;
+}
+.institution.sky-ready.sky-paused .inst-sky-chapter.is-visible .inst-sky-chapter-lights,
+.institution.sky-ready.sky-paused .inst-sky-chapter.is-visible .inst-sky-chapter-echo{animation-play-state:paused}
+@keyframes inst-chapter-pulse{
+  0%,100%{opacity:0;transform:scale(.98)}
+  22%{opacity:.78;transform:scale(1.01)}
+  54%{opacity:.26;transform:scale(1.04)}
+  84%{opacity:0;transform:scale(1.06)}
+}
+@keyframes inst-chapter-echo{
+  0%,34%,100%{opacity:0;transform:translate(-2%,0)}
+  56%{opacity:.64;transform:translate(0,1%)}
+  78%{opacity:.10;transform:translate(1%,1%)}
+}
+@media(max-aspect-ratio:6/7){
+  .inst-sky-chapter--horizon .inst-sky-chapter-art{object-position:var(--sky-pan,65%) center}
+}
+@media(prefers-reduced-motion:reduce){
+  .inst-sky-chapter-art{transform:none}
+  .institution.sky-ready .inst-sky-chapter.is-visible .inst-sky-chapter-lights,
+  .institution.sky-ready .inst-sky-chapter.is-visible .inst-sky-chapter-echo{animation:none}
+}

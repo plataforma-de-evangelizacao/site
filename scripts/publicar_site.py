@@ -85,6 +85,7 @@ if (aurora / "index.html").is_file():
     institutional_assets = (
         "instituicao.css", "instituicao.js", "emblema-alfa-omega.webp",
         "ceu-vivo-718a110650f4.webp", "poeira-emergente-015c4dc4e007.svg",
+        "pilares-travessia.webp", "horizonte-travessia.webp",
     )
     entry = output / "index.html"
     entry_html = entry.read_text(encoding="utf-8")

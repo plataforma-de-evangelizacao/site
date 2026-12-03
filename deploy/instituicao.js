@@ -266,7 +266,7 @@ if (skyToggle) {
     dirtySize=false;
   }
   function canPlay() {
-    return !lost && !document.hidden && !reduced.matches && !body.classList.contains('sky-paused');
+    return !lost && !document.hidden && !reduced.matches && !body.classList.contains('sky-paused') && !body.classList.contains('sky-chapter-full');
   }
   function frame(now) {
     raf=0;
@@ -356,8 +356,71 @@ if (skyToggle) {
   });
   window.addEventListener('resize', () => {dirtySize=true;},{passive:true});
   document.addEventListener('visibilitychange',wake);
+  document.addEventListener('inst-sky-chapter',wake);
   document.querySelector('.inst-sky-toggle')?.addEventListener('click',wake);
   reduced.addEventListener('change',wake);
   if ('requestIdleCallback' in window) requestIdleCallback(wake,{timeout:1200});
   else setTimeout(wake,420);
+})();
+
+/* One viewport, three painted regions. The transition follows scroll, not a timer. */
+(() => {
+  const layers=[...document.querySelectorAll('[data-sky-anchor]')].map(el=>({
+    el,img:el.querySelector('img'),anchor:document.getElementById(el.dataset.skyAnchor),
+    load:false,ready:false,top:0,
+  })).filter(layer=>layer.anchor && layer.img);
+  if(!layers.length) return;
+  const body=document.body;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let raf=0,measure=true,covered=false,height=0;
+  const paint=() => {
+    raf=0;
+    const y=window.scrollY;
+    if(measure) {
+      height=window.innerHeight;
+      for(const l of layers) l.top=l.anchor.getBoundingClientRect().top+y;
+      measure=false;
+    }
+    let cover=0;
+    for(const l of layers) {
+      const start=Math.max(.50*height,l.top-.55*height);
+      if (!l.load && (l===layers[0] || y+height*1.35>=start)) {
+        l.load=true;
+        l.img.addEventListener('load',()=>{l.ready=true;schedule();},{once:true});
+        l.img.src=l.img.dataset.src;
+      }
+      if(!l.ready) continue;
+      const frac=Math.max(0,Math.min(1,(y-start)/(height*.70)));
+      const cut=reduced.matches||body.classList.contains('sky-paused');
+      const alpha=cut ? Number(frac>.47) : frac*frac*(3-2*frac);
+      const shift=cut ? 0 : Math.max(-1,Math.min(1,(y-l.top+.39*height)/(1.36*height)));
+      l.el.style.setProperty('--sky-opacity',alpha.toFixed(4));
+      l.el.style.setProperty('--sky-shift',Math.round(shift*.051*height)+'px');
+      const pan=Math.max(0,Math.min(1,(y-start-.56*height)/(.76*height)));
+      l.el.style.setProperty('--sky-pan',cut?'65%':Math.round(13+59*pan)+'%');
+      l.alpha=alpha;
+      cover=1-(1-cover)*(1-alpha);
+    }
+    let occluded=false;
+    for(let i=layers.length-1;i>=0;i--) {
+      const l=layers[i];
+      l.el.classList.toggle('is-visible',!occluded && (l.alpha||0)>.025);
+      if(l.alpha>.982) occluded=true;
+    }
+    const full=cover>.992;
+    if(full!==covered) {
+      covered=full;
+      body.classList.toggle('sky-chapter-full',full);
+      document.dispatchEvent(new Event('inst-sky-chapter'));
+    }
+  };
+  const schedule=()=>{if(!raf)raf=requestAnimationFrame(paint);};
+  window.addEventListener('scroll',schedule,{passive:true});
+  window.addEventListener('resize',()=>{measure=true;schedule();},{passive:true});
+  window.addEventListener('pageshow',()=>{measure=true;schedule();});
+  reduced.addEventListener('change',schedule);
+  document.querySelector('.inst-sky-toggle')?.addEventListener('click',schedule);
+  // Appended scenery must not displace text or delay the opening.
+  if(document.readyState==='complete') schedule();
+  else window.addEventListener('load',schedule,{once:true});
 })();
