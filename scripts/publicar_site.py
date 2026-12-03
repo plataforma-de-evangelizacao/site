@@ -1,5 +1,6 @@
 """Build the Pages artifact without running the retired discovery pipeline."""
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -39,6 +40,28 @@ if (aurora / "index.html").is_file():
         target = "plataforma.html" if name == "index.html" else name
         (output / target).write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "index.html", output / "index.html")
+    # Keep the browser icon aligned across the public institutional and
+    # platform pages. Versioned filenames let browsers refresh old favicons.
+    icon_files = ("alfa-omega-gelo-16.png", "alfa-omega-gelo-32.png",
+                  "alfa-omega-gelo-180.png", "alfa-omega-gelo.ico")
+    for name in icon_files:
+        shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
+    icon_links = (
+        '<link rel="icon" href="assets/alfa-omega-gelo.ico" sizes="16x16 32x32 48x48">'
+        '<link rel="icon" type="image/png" sizes="16x16" href="assets/alfa-omega-gelo-16.png">'
+        '<link rel="icon" type="image/png" sizes="32x32" href="assets/alfa-omega-gelo-32.png">'
+        '<link rel="apple-touch-icon" sizes="180x180" href="assets/alfa-omega-gelo-180.png">'
+    )
+    for name in ("plataforma.html", "legacy.html", *pages):
+        target = output / name
+        html = target.read_text(encoding="utf-8")
+        html = re.sub(r'<link\b[^>]*\brel="(?:icon|shortcut icon|apple-touch-icon)"[^>]*>',
+                      "", html, flags=re.IGNORECASE)
+        if not re.search(r"</head>", html, flags=re.IGNORECASE):
+            raise RuntimeError("Página pública sem cabeçalho: " + name)
+        html = re.sub(r"</head>", icon_links + "</head>", html, count=1, flags=re.IGNORECASE)
+        target.write_text(html, encoding="utf-8")
+    shutil.copy2(ROOT / "deploy" / "alfa-omega-gelo.ico", output / "favicon.ico")
     for name in ("instituicao.css", "instituicao.js"):
         shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
     if (ROOT / "jogos").is_dir():
