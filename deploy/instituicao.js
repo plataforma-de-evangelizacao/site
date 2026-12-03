@@ -56,9 +56,9 @@ if (skyToggle) {
   let gl, program, uniforms, texture, raf = 0, loaded = false, loading = false;
   let clock = 0, cloudClock = 0, last = 0, quality = 1, lost = false, dirtySize = true, slow = 0;
   const gal = new Float32Array(12), shape = new Float32Array(12);
-  const nova = new Float32Array(8), cloud = new Float32Array(4);
-  const clouds = [[.49,.81,.11],[.70,.755,.10],[.32,.845,.105],[.61,.344,.09],[.58,.875,.096],[.26,.317,.10]];
-  // Mostly lower clouds, with the upper sky getting an occasional pulse.
+  const nova = new Float32Array(8), cloud = new Float32Array(8);
+  const clouds = [[.49,.81,.15],[.285,.58,.10],[.69,.76,.12],[.61,.344,.105],
+    [.34,.85,.14],[.275,.36,.096],[.60,.865,.115],[.37,.64,.10]];
   const cloudInterval = 5;
   const vertex = `
     attribute vec2 position;
@@ -76,7 +76,7 @@ if (skyToggle) {
     varying vec2 uv;
     uniform sampler2D sky;
     uniform float t;
-    uniform vec4 galaxies[3], shapes[3], novae[2], cloudLight;
+    uniform vec4 galaxies[3], shapes[3], novae[2], cloudLight[2];
     const vec2 hole = vec2(.897,.432);
     const vec2 aspect = vec2(1.78,1.);
     mat2 spin(float a) { float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
@@ -109,6 +109,44 @@ if (skyToggle) {
       float shock=exp(-abs(r-scale*.82)*120.)*exp(-r*19.)*.09;
       return data.w*(vec3(1.,.44,.18)*(mist+shock)+vec3(1.,.84,.64)*core);
     }
+    float column(vec2 p,vec2 foot,float length,float width,float tilt) {
+      float rise=(foot.y-p.y)/length;
+      float bend=tilt*rise+.011*sin(8.*rise+foot.x*59.);
+      float dx=abs(p.x-foot.x-bend);
+      float w=width*(1.-.56*clamp(rise,0.,1.));
+      return (1.-smoothstep(w*.42,w*1.4,dx))*smoothstep(-.12,.18,rise)
+                                     *(1.-smoothstep(.77,1.06,rise));
+    }
+    vec3 dustCurtains(vec2 p) {
+      float left=(1.-smoothstep(.38,.53,p.x))*smoothstep(.12,.21,p.x);
+      float low=smoothstep(.68,.9,p.y)*(1.-smoothstep(.71,.88,p.x));
+      if(left+low<.01) return vec3(0.);
+      vec2 drift=vec2(t*.0007,t*.0003);
+      // Repurpose the filament texture already in the painting; no extra image.
+      vec3 coarse=texture2D(sky,fract(p*vec2(1.23,.89)+vec2(.16,.37)+drift)).rgb;
+      vec3 fine=texture2D(sky,fract(p*vec2(2.3,1.72)+vec2(.62,.18)-drift)).rgb;
+      float grain=clamp(dot(coarse*1.1+fine*.65,vec3(.22,.69,.09)),0.,1.);
+      vec2 q=p+vec2((grain-.34)*.046,0.);
+      float towers=max(column(q,vec2(.225,.79),.55,.059,.035),
+                   max(.9*column(q,vec2(.30,.81),.42,.050,.032),
+                       .65*column(q,vec2(.376,.79),.36,.059,-.022)));
+      float detail=.28+grain*1.64;
+      float edge=4.*towers*(1.-towers);
+      vec3 ridge=mix(vec3(.072,.143,.235),vec3(.34,.21,.15),grain);
+      vec3 pillar=left*(ridge*towers*.62+vec3(.11,.145,.19)*edge*.60)*detail;
+      float bed=smoothstep(.18,.73,grain);
+      vec3 bottom=low*mix(vec3(.035,.082,.13),vec3(.24,.162,.105),bed)*(.33+.55*bed);
+      return pillar+bottom;
+    }
+    vec3 cloudPulse(vec2 p, vec4 light, float dust, float radius) {
+      if(light.w<.001) return vec3(0.);
+      vec2 local=spin(-.24)*((p-light.xy)*aspect);
+      local.y*=1.55;
+      float r=length(local);
+      float spread=1.-smoothstep(light.z*.17,light.z*2.1,r);
+      return mix(vec3(.51,.64,.87),vec3(.85,.67,.47),.30*light.x)
+        *spread*dust*light.w*smoothstep(.155,.22,radius);
+    }
     void main() {
       // Keep the original silhouette and its image coordinates fixed.
       float radius=length((uv-hole)*aspect);
@@ -123,17 +161,11 @@ if (skyToggle) {
                     *(1.-smoothstep(.26,.55,abs(uv.x-.5)));
       vec3 col=texture2D(sky,clamp(q,.001,.999)).rgb;
 
-      // Light diffuses through existing dust. Neither a drawn bolt nor a screen flash.
-      if (cloudLight.w>.001) {
-        vec2 p=spin(-.24)*((uv-cloudLight.xy)*aspect);
-        p.y*=1.8;
-        float r=length(p);
-        if(r<cloudLight.z*2.1) {
-          float spread=1.-smoothstep(cloudLight.z*.22,cloudLight.z*2.1,r);
-          float dust=smoothstep(.04,.38,dot(col,vec3(.21,.72,.07)));
-          col+=vec3(.46,.63,.84)*spread*dust*cloudLight.w*smoothstep(.155,.22,radius);
-        }
-      }
+      col+=dustCurtains(uv);
+      // A broad distant pulse and occasional smaller echoes light the clouds.
+      float dust=smoothstep(.04,.44,dot(col,vec3(.21,.72,.07)));
+      col+=cloudPulse(uv,cloudLight[0],dust,radius);
+      col+=cloudPulse(uv,cloudLight[1],dust,radius);
 
       // Only the light and matter in the accretion disk move, not its geometry.
       if(radius<.55 && radius>.148) {
@@ -150,6 +182,15 @@ if (skyToggle) {
         float ribbon=pow(.5+.5*cos(phase),4.)+.52*pow(.5+.5*cos(phase-2.35),6.);
         float br=(r-.30)*7.5;
         float band=exp(-br*br);
+        // Carry actual filaments from the painting around the ellipse.
+        // The shadow and the outer contour always retain their original coordinates.
+        float travel=a-t*(.34+.19*exp(-r*2.))+1.23*r;
+        vec2 track=spin(-.21)*vec2(cos(travel)*r,sin(travel)*r/2.55);
+        vec3 moving=texture2D(sky,clamp(hole+track/aspect,.001,.999)).rgb;
+        float mist=smoothstep(.14,.69,dot(moving,vec3(.21,.72,.07)));
+        float material=band*envelope*edge*(.42+.58*dustLight);
+        col=mix(col,col*.80+moving*.47,material*.63);
+        col+=vec3(.39,.57,.82)*mist*material*.16;
         col*=1.+.31*band*edge*dustLight*(ribbon-.40);
         col+=mix(vec3(.29,.48,.72),vec3(.72,.46,.25),.5+.5*sin(a+t*.044))
               *envelope*edge*(arms*(.34+.66*knots)*.29+ribbon*band*(.06+.31*dustLight));
@@ -202,8 +243,12 @@ if (skyToggle) {
     const cycle=Math.floor(cloudClock/cloudInterval);
     const elapsed=cloudClock-cycle*cloudInterval;
     const c=clouds[cycle%clouds.length];
-    const glow=(.50+.09*seed(cycle+91))*ramp(.15,1.0,elapsed)*(1-ramp(1.25,3.9,elapsed));
-    cloud.set([c[0],c[1],c[2],glow]);
+    const amp=cycle%4===0?.65:.31+.24*seed(cycle+91);
+    const width=cycle%4===0?1.16:.82+.22*seed(cycle+71);
+    const glow=amp*ramp(.15,1.0,elapsed)*(1-ramp(1.25,3.9,elapsed));
+    const echo=clouds[(cycle+3)%clouds.length];
+    const after=cycle%3!==2 ? .26*ramp(1.95,2.8,elapsed)*(1-ramp(3.12,4.65,elapsed)) : 0;
+    cloud.set([c[0],c[1],c[2]*width,glow,echo[0],echo[1],echo[2]*.75,after]);
     gl.uniform4fv(uniforms.cloud,cloud);
     gl.uniform1f(uniforms.t, flowClock);
     gl.uniform4fv(uniforms.gal, gal);
@@ -272,7 +317,7 @@ if (skyToggle) {
       const position=gl.getAttribLocation(program,'position');
       gl.enableVertexAttribArray(position);
       gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
-      uniforms={t:gl.getUniformLocation(program,'t'),cloud:gl.getUniformLocation(program,'cloudLight'),
+      uniforms={t:gl.getUniformLocation(program,'t'),cloud:gl.getUniformLocation(program,'cloudLight[0]'),
         gal:gl.getUniformLocation(program,'galaxies[0]'),
         shape:gl.getUniformLocation(program,'shapes[0]'),
         nova:gl.getUniformLocation(program,'novae[0]')};

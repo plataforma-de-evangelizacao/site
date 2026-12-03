@@ -123,8 +123,8 @@
 .inst-sky-art{background:url("ceu-vivo-718a110650f4.webp") center / 100% 100% no-repeat}
 .inst-sky-shade{
   background:
-    linear-gradient(90deg,#02050de3 0%,#02050d85 34%,#02050d20 62%,#02050d42),
-    linear-gradient(0deg,#02050d6e,transparent 36%,transparent 79%,#02050d44);
+    linear-gradient(90deg,#02050d9c 0%,#02050d80 34%,#02050d20 62%,#02050d42),
+    linear-gradient(0deg,#02050d50,transparent 36%,transparent 79%,#02050d44);
 }
 .inst-sky-render{transition:opacity .7s ease;opacity:0}
 .institution.sky-rendering .inst-sky-render{opacity:1}
