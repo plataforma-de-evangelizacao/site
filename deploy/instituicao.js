@@ -51,7 +51,7 @@ if (skyToggle) {
   const canvas=document.querySelector('.inst-sky-render');
   if(!canvas)return;
   const body=document.body;
-  const drift=canvas.parentElement,frame=drift.parentElement,poster=canvas.previousElementSibling;
+  const frame=canvas.parentElement.parentElement,poster=canvas.previousElementSibling;
   const sky=frame.closest('.inst-sky');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const native=CSS.supports('animation-timeline','scroll(root block)');
@@ -61,9 +61,8 @@ if (skyToggle) {
   const ramp=(x,a,b)=>{const z=clamp((x-a)/(b-a),0,1);return z*z*(3-2*z);};
   let W=0,H=0,sw=0,sh=0,extent=0,anchors=[0,0,0],scrollFrame=0;
   const clockOrigin=Date.now()/1000;
-  const scrollShare=.89;
-  const ambientShare=.11;
-  sky.style.setProperty('--inst-time-offset',-(clockOrigin%244)+'s');
+  const scrollShare=1;
+  // The camera follows only the reader, never an automatic bounce.
   function pan(p){
     return p<.54?lerp(anchors[0],anchors[1],p/.54):lerp(anchors[1],anchors[2],(p-.54)/.46);
   }
@@ -82,14 +81,13 @@ if (skyToggle) {
     if(!sw||!sh)return;
     const wide=sw/sh>1.18;
     W=Math.max(sw*(wide?1.24:1),sh*1.4666667);H=W*1.5;extent=H-sh;
-    const focus=[.688,.529,.661];
+    const focus=[.688,.529,.708];
     anchors=wide?[0,-.28*(W-sw),-.56*(W-sw)]:
       focus.map(x=>-clamp(x*W-sw*.60,0,W-sw));
     sky.style.setProperty('--inst-world-w',W+'px');
     sky.style.setProperty('--inst-world-h',H+'px');
     for(let i=0;i<anchors.length;i++)sky.style.setProperty('--inst-x'+i,anchors[i]+'px');
     sky.style.setProperty('--inst-travel',extent*scrollShare+'px');
-    sky.style.setProperty('--inst-ambient',extent*ambientShare+'px');
     sky.classList.add('inst-pan-ready');
     if(reduced.matches)frame.style.removeProperty('transform');
     else scrollFallback();
@@ -116,12 +114,19 @@ if (skyToggle) {
     #endif
     varying vec2 uv;
     uniform sampler2D painting;
-    uniform vec4 activeClouds[2];
-    uniform vec4 plumeTime;
+    uniform vec4 stellarEvents[3];
     uniform float time;
     const vec2 ratio=vec2(.6666667,1.);
     const vec3 mainHole=vec3(.689,.184,.063);
     const vec3 smallHole=vec3(.774,.869,.009);
+    // A small, continuous projected path for the distant system. The whole
+    // local painting region is transported, including its dark silhouette.
+    vec2 smallView(vec2 p){
+      vec2 delta=vec2(.024*sin(time*.058),.013*sin(time*.081+1.3));
+      vec2 d=(p-smallHole.xy)/vec2(.109,.077);
+      float r=dot(d,d);
+      return p-delta*(1.-smoothstep(.25,1.00,r));
+    }
     mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
     float lum(vec3 v){return dot(v,vec3(.22,.70,.08));}
     vec3 tex(vec2 p){return texture2D(painting,clamp(p,.001,.999)).rgb;}
@@ -131,7 +136,13 @@ if (skyToggle) {
       float r=dot(target,target);
       return velocity*exp(-r*r);
     }
-    vec2 movingImage(vec2 p,float r,float r2){
+    vec2 galaxyView(vec2 p,vec2 centre,vec2 reach,float rate){
+      vec2 d=(p-centre)/reach;
+      float r=dot(d,d);
+      float angle=sin(time*rate)*.28*(1.-smoothstep(.06,1.,r));
+      return centre+rot(angle)*d*reach;
+    }
+    vec2 movingImage(vec2 p,float r){
       float t=time;
       // Different depths have distinct currents. Stretch and carry the
       // painted folds instead of moving the whole background as a card.
@@ -148,12 +159,15 @@ if (skyToggle) {
       flow+=driftIsland(p,vec2(.131,.078),vec2(sin(t*.094),cos(t*.081))*.033,vec2(.13,.080));
       flow+=driftIsland(p,vec2(.260,.157),vec2(-sin(t*.082),sin(t*.091))*.035,vec2(.12,.078));
       flow+=driftIsland(p,vec2(.129,.798),vec2(cos(t*.067),sin(t*.073))*.032,vec2(.13,.080));
-      vec2 q=p-vec2(.505,.772);
-      flow+=q*exp(-dot(q,q)*135.)*(.10*sin(t*.29)+.046*sin(t*.59));
-      float safe=smoothstep(1.55,3.05,r)*smoothstep(1.34,3.20,r2);
+      // Keep ambient flow from fetching the same dark silhouette again.
+      float clearSmall=smoothstep(.094,.195,length(p-smallHole.xy));
+      float safe=smoothstep(1.55,3.05,r)*clearSmall;
       vec2 edges=smoothstep(vec2(.002),vec2(.043),p)
                   *(1.-smoothstep(vec2(.957),vec2(.998),p));
-      return p+flow*safe*edges;
+      vec2 q=p+flow*safe*edges;
+      q=galaxyView(q,vec2(.131,.078),vec2(.070,.038),.084);
+      q=galaxyView(q,vec2(.260,.157),vec2(.053,.043),.106);
+      return galaxyView(q,vec2(.129,.798),vec2(.059,.031),.073);
     }
     vec3 orbit(vec2 p,vec3 center,float angle,float tilt,vec3 base){
       vec2 d=(p-center.xy)*ratio;
@@ -171,8 +185,10 @@ if (skyToggle) {
       float theta=atan(plane.y,plane.x);
       // The front of the disk has its own projected depth; carry identifiable
       // painted knots along both the near and far sides without moving the edge.
-      float turn=time*(.34+.21/(.72+r*r));
-      float k=.28*sin(theta*2.-turn*1.8+r*.65)+.16*sin(theta*3.-turn*2.5-r*.40);
+      float turn=time*.72/pow(max(r,1.10),1.5);
+      // Read painted knots farther upstream along the projected orbital path.
+      // A varying tangential offset leaves the sampled radius unchanged.
+      float k=.23*sin(theta*2.-turn*1.65+r*.65)+.14*sin(theta*3.-turn*2.25-r*.40);
       float phase=theta+k;
       vec2 moved=rot(-angle)*vec2(cos(phase),sin(phase)*tilt)*r*center.z;
       vec3 strands=tex(center.xy+moved/ratio);
@@ -182,12 +198,12 @@ if (skyToggle) {
     }
     // A young star lights gas already present in the painting. A narrow
     // bipolar outflow picks out existing folds rather than adding a logo/ring.
-    vec3 nursery(vec2 p,vec3 gas,vec2 center,float angle){
+    vec3 nursery(vec2 p,vec3 gas,vec2 center,float angle,float stage){
       vec2 q=(p-center)*ratio;
       vec2 x=rot(angle)*q;
       if(abs(x.x)>.066||abs(x.y)>.047)return vec3(0.);
       float t=time;
-      float breath=.83+.17*sin(t*.56);
+      float breath=.52+.48*stage;
       float density=smoothstep(.026,.20,lum(gas));
       float cocoon=exp(-dot(q*vec2(29.,40.),q*vec2(29.,40.)));
       float along=abs(x.x);
@@ -195,9 +211,10 @@ if (skyToggle) {
       float through=smoothstep(.003,.012,along)*(1.-smoothstep(.035,.060,along));
       float filament=(x.y-.043*x.x)/width;
       float channel=exp(-filament*filament);
-      float beads=.55+.45*sin(along*330.-t*1.4);
+      float beads=.66+.34*sin(along*330.-t*1.4);
       float jet=through*channel*beads*(.15+.85*density);
-      float core=exp(-dot(q,q)*195000.);
+      vec2 seed=q*441.;
+      float core=exp(-dot(seed,seed));
       vec3 amber=vec3(1.,.61,.34);
       return breath*(.23*amber*core+.36*gas*amber*cocoon*density+.22*vec3(.64,.83,1.)*jet);
     }
@@ -216,72 +233,70 @@ if (skyToggle) {
       vec3 carried=tex(vec2(p.x+dx,yy+y));
       return mix(base,carried,lane*smoothstep(.18,.45,lum(carried))*.70);
     }
-    vec3 insideCloud(vec2 p,vec2 imagePos,vec4 c,float age,float way,vec3 base){
-      if(c.w<.003)return vec3(0.);
-      vec2 d=(p-c.xy)*vec2(.77,1.);
-      d=rot(way)*d;
-      if(abs(d.x)>c.z*1.4||abs(d.y)>c.z*.78)return vec3(0.);
-      float y=d.y+.13*d.x+.027*sin(d.x*28.);
-      float where=(age-.40)*c.z*1.55;
-      float traveling=1.-smoothstep(c.z*.085,c.z*.88,abs(d.x-where));
-      float spill=1.-smoothstep(c.z*.07,c.z*.66,abs(y));
-      float l=lum(base);
-      float ridge=lum(tex(imagePos+vec2(.004,-.005)));
-      float shade=lum(tex(imagePos-vec2(.006,-.004)));
-      // Bright tissue and the edge of a fold receive the light; holes in the cloud do not.
-      float facing=smoothstep(-.04,.11,ridge-shade);
-      float tissue=smoothstep(.032,.22,l)*(1.-smoothstep(.46,.90,l));
-      float optical=(.18+.82*facing)*tissue*traveling*spill*c.w;
-      // Multiply the source color like transmitted light, retaining its own
-      // fine grain, cool highlights and occluded dark folds.
-      vec3 tint=mix(vec3(.69,.83,1.0),vec3(1.,.74,.53),smoothstep(-.075,.22,base.r-base.b));
-      return tint*base*optical*2.7;
+    vec3 remnant(vec2 p,vec3 base,vec2 center,float energy,float age){
+      vec2 q=(p-center)*ratio;
+      float r=length(q);
+      if(r>.097)return vec3(0.);
+      float gas=smoothstep(.024,.23,lum(base));
+      // Illuminated existing ejecta; no drawn shockwave or full-screen flash.
+      float reach=mix(.021,.086,age);
+      float ejecta=1.-smoothstep(reach*.50,reach,r);
+      float spark=exp(-r*r*7700.)*(1.-smoothstep(.26,.83,age));
+      return vec3(1.,.70,.48)*(base*gas*ejecta*.62+spark*.14)*energy;
     }
     void main(){
       float shadow=length((uv-mainHole.xy)*ratio)/mainHole.z;
-      float shadow2=length((uv-smallHole.xy)*ratio)/smallHole.z;
+      vec2 remote=smallView(uv);
+      float shadow2=length((remote-smallHole.xy)*ratio)/smallHole.z;
       // The protected dark shape always samples the exact original UV.
       if(shadow<1.15||shadow2<1.15){
-        vec3 still=tex(uv);
+        vec3 still=tex(shadow<1.15?uv:remote);
         gl_FragColor=vec4(shadow<1.15?frontRibbon(uv,still):still,1.);return;
       }
-      vec2 p=movingImage(uv,shadow,shadow2);
+      vec2 p=movingImage(remote,shadow);
       vec3 base=tex(p);
       vec3 col=orbit(uv,mainHole,.14,.37,base);
       col=mix(col,frontRibbon(uv,base),1.-smoothstep(1.15,1.54,shadow));
-      col=orbit(uv,smallHole,.35,.38,col);
-      vec3 lightning=(insideCloud(uv,p,activeClouds[0],plumeTime.x,plumeTime.z,base)
-                +insideCloud(uv,p,activeClouds[1],plumeTime.y,plumeTime.w,base))
-                *smoothstep(1.15,1.58,shadow)*smoothstep(1.15,1.65,shadow2);
-      gl_FragColor=vec4(clamp(col+lightning+nursery(p,base,vec2(.480,.417),-.67)+.70*nursery(p,base,vec2(.638,.330),.92),0.,1.),1.);
+      col=orbit(remote,smallHole,.35,.38,col);
+      vec4 a=stellarEvents[0],b=stellarEvents[1],c=stellarEvents[2];
+      vec3 activity=nursery(p,base,a.xy,a.z,a.w)
+        +.70*nursery(p,base,b.xy,b.z,b.w)+remnant(p,base,c.xy,c.z,c.w);
+      gl_FragColor=vec4(clamp(col+activity,0.,1.),1.);
     }`;
-  const stormSites=[[.32,.173,.13,-.20],[.55,.324,.14,-.59],[.67,.409,.13,-.76],
-    [.76,.52,.10,-.71],[.49,.59,.16,.16],[.57,.70,.12,-.32],[.45,.82,.13,.25],[.66,.882,.12,-.58]];
-  const lights=new Float32Array(8), stages=new Float32Array(4);
+  const events=new Float32Array(12);
   let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0;
-  let movie=clockOrigin%1800,wall=clockOrigin%400;
-  let sizeBias=1,slow=0,cloudCycle=-1,picks=[];
-  function choose(cycle){
-    const p=progress(),x=-pan(p)/W;
-    const transform=getComputedStyle(drift).transform;
-    const dy=transform==='none'?0:-new DOMMatrixReadOnly(transform).m42;
-    const y=(p*extent*scrollShare+dy)/H,x2=x+sw/W,y2=y+sh/H;
-    const inside=stormSites.filter(v=>v[0]>=x-.04&&v[0]<=x2+.04&&v[1]>=y+.015&&v[1]<=y2-.021);
-    const pool=inside.length?inside:stormSites;
-    picks=[pool[cycle%pool.length],pool[(cycle+1)%pool.length]];
+  let movie=clockOrigin%1800,wall=clockOrigin;
+  let sizeBias=1,slow=0,resizePending=false;
+  // Time-derived variants retain their state on reload. Independent clocks mean
+  // a newborn and an old remnant can be visible at once, not a shared sequence.
+  function rand(n,s){
+    let x=(n|0)^Math.imul(s,0x9e3779b9);
+    x=Math.imul(x^(x>>>16),0x21f0aaad);x=Math.imul(x^(x>>>15),0x735a2d97);
+    return ((x^(x>>>15))>>>0)/4294967296;
   }
-  function storm(){
-    const id=Math.floor(wall/5);
-    if(id!==cloudCycle){cloudCycle=id;choose(id);}
-    const now=wall-id*5,a=picks[0],b=picks[1];
-    const big=(id%3===0?.48:.34)*ramp(now,.12,.72)*(1-ramp(now,1.08,3.2));
-    const echo=.28*ramp(now,1.73,2.32)*(1-ramp(now,2.6,4.36));
-    lights.set([a[0],a[1],a[2],big,b[0],b[1],b[2]*.73,echo]);
-    stages.set([clamp((now-.22)/2.7,0,1),clamp((now-1.7)/2.4,0,1),a[3],b[3]]);
-    gl.uniform4fv(loc.lights,lights);gl.uniform4fv(loc.plume,stages);
+  function windowAt(seconds,offset,seed,attack,hold,release){
+    const slot=Math.floor((wall+offset)/seconds);
+    const local=wall+offset-slot*seconds;
+    const start=rand(slot,seed)*Math.max(0,seconds-attack-hold-release-3);
+    const elapsed=local-start;
+    return {slot,light:ramp(elapsed,0,attack)*(1-ramp(elapsed,attack+hold,attack+hold+release)),
+      progress:ramp(elapsed,0,attack+hold+release)};
+  }
+  function activity(){
+    const a=windowAt(179,28,19,16,52,34),b=windowAt(241,89,37,23,72,38);
+    const c=windowAt(331,12,59,11,29,96);
+    // Pin births to the nebula. Bias variations by a few pixels only during
+    // their fades so no object jumps across the scene when the slot changes.
+    const k=(a.light*.9)*(rand(a.slot,23)-.5);
+    const l=(b.light*.9)*(rand(b.slot,41)-.5);
+    const sources=[[.505,.772],[.446,.706],[.682,.799],[.561,.608]];
+    const s=sources[Math.floor(rand(c.slot,87)*sources.length)];
+    events.set([.480+k*.029,.417+k*.016,-.67+k*.85,a.light,
+      .638+l*.024,.330+l*.017,.92+l*.86,b.light,s[0],s[1],c.light,c.progress]);
+    gl.uniform4fv(loc.events,events);
   }
   function fit(){
-    const px=(sw<700?1000000:1450000)*sizeBias;
+    const px=(sw<700?1000000:1810000)*sizeBias;
     const w=Math.round(Math.sqrt(px/1.5));
     canvas.width=w;canvas.height=Math.round(w*1.5);
     gl.viewport(0,0,canvas.width,canvas.height);
@@ -298,7 +313,7 @@ if (skyToggle) {
       if(elapsed>125)slow++;else slow=Math.max(0,slow-1);
       if(slow>=8&&sizeBias>.62){sizeBias*=.83;fit();slow=0;}
       movie+=Math.min(elapsed,105)*.001;wall+=elapsed*.001;prev=now;
-      gl.uniform1f(loc.time,movie);storm();
+      gl.uniform1f(loc.time,movie);activity();
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       if(!body.classList.contains('sky-rendering'))body.classList.add('sky-rendering');
     }
@@ -328,8 +343,7 @@ if (skyToggle) {
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
       const attr=gl.getAttribLocation(program,'vertex');
       gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
-      loc={time:gl.getUniformLocation(program,'time'),lights:gl.getUniformLocation(program,'activeClouds[0]'),
-        plume:gl.getUniformLocation(program,'plumeTime')};
+      loc={time:gl.getUniformLocation(program,'time'),events:gl.getUniformLocation(program,'stellarEvents[0]')};
       const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -348,11 +362,14 @@ if (skyToggle) {
       return;
     }
     if(!ready)start();
-    else if(!raf)raf=requestAnimationFrame(pulse);
+    else {
+      if(resizePending){resizePending=false;fit();}
+      if(!raf)raf=requestAnimationFrame(pulse);
+    }
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;wake();});
   canvas.addEventListener('webglcontextrestored',()=>{lost=false;ready=false;starting=false;wake();});
-  window.addEventListener('resize',()=>{if(ready)fit();cloudCycle=-1;},{passive:true});
+  window.addEventListener('resize',()=>{if(ready){resizePending=true;wake();}},{passive:true});
   window.addEventListener('pageshow',wake);
   document.addEventListener('visibilitychange',wake);
   document.querySelector('.inst-sky-toggle')?.addEventListener('click',wake);

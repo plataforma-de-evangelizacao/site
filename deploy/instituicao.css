@@ -108,18 +108,6 @@
   background:radial-gradient(ellipse at 54% 57%,#0b1a2c,#03070f 75%);
 }
 .inst-sky-frame,.inst-sky-drift{position:absolute;inset:0}
-@media(prefers-reduced-motion:no-preference){
-  .inst-pan-ready .inst-sky-drift{
-    animation:inst-ambient-journey 244s cubic-bezier(.38,.20,.62,.80) infinite both;
-    animation-delay:var(--inst-time-offset,0s);
-    will-change:transform;
-  }
-  .institution.sky-paused .inst-sky-drift{animation-play-state:paused}
-}
-@keyframes inst-ambient-journey{
-  0%,100%{transform:translate3d(0,0,0)}
-  50%{transform:translate3d(0,calc(var(--inst-ambient)*-1),0)}
-}
 .inst-sky-art,.inst-sky-render,.inst-sky-shade{
   position:absolute;
   inset:0;
@@ -153,7 +141,7 @@
   background-size:var(--mural-w,max(124vw,152svh)) var(--mural-h,auto);
   background-position:var(--mural-x,0px) var(--mural-y,0px);
 }
-.inst-sky-render{opacity:0;transition:opacity .6s ease}
+.inst-sky-render{opacity:0}
 .institution.sky-rendering .inst-sky-render{opacity:1}
 .inst-sky-shade{
   background:
