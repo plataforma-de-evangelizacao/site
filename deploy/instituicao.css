@@ -20,7 +20,7 @@
 .institution .eyebrow{color:var(--inst-gold)}
 .institute-hero-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,5vw,64px);align-items:center;min-height:590px;padding-block:clamp(52px,7vw,100px)}
 .institution .institution-hero{background:radial-gradient(ellipse at 74% 44%,#17385a 0,transparent 54%),linear-gradient(145deg,#081122,#080e1b 70%);text-align:left}
-.institution .institution-hero h1{margin:1rem 0 .85rem;font-size:clamp(3.2rem,7.8vw,6.5rem);line-height:.94;letter-spacing:-.07em}
+.institution .institution-hero h1{margin:1rem 0 .85rem;font-size:clamp(3.2rem,7.8vw,6.5rem);line-height:1.075;letter-spacing:-.07em}
 .institution .institution-hero h1 em{color:var(--inst-blue);font-style:normal}
 .institute-lede{font-size:clamp(1.1rem,2.5vw,1.45rem);color:var(--inst-ink);font-weight:650;max-width:35ch}
 .institution .institution-hero .hero-intro{max-width:52ch;margin:1rem 0 0;color:var(--inst-muted)}
@@ -29,14 +29,14 @@
 .institute-emblem::before,.institute-emblem::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
 .institute-emblem::before{inset:-5%;border:1px solid #64b1ff34;box-shadow:inset 0 0 70px #2b8ffc25,0 0 60px #2b8ffc26}
 .institute-emblem::after{inset:1%;border:1px solid #a4d9ff1a}
-.institute-emblem img{display:block;width:100%;height:auto;mix-blend-mode:screen}
+.institute-emblem img{display:block;width:100%;height:auto;mask-image:radial-gradient(ellipse at center,#000 59%,transparent 72%);mix-blend-mode:screen}
 .institute-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding-block:18px;border-bottom:1px solid var(--inst-line)}
 .institute-shortcuts a{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.85rem;min-width:0;padding:13px;border-radius:12px;text-decoration:none}
 .institute-shortcuts a:hover{background:var(--inst-panel)}
 .institute-shortcuts .icon{width:23px;height:23px;color:var(--inst-blue)}
 .institute-shortcuts strong,.institute-shortcuts small{display:block}
 .institute-shortcuts small{font-size:.8rem;color:var(--inst-muted);margin-top:.18rem}
-.institute-shortcuts a>span:last-child{color:var(--inst-gold)}
+.institute-shortcuts .institute-arrow{width:15px;height:15px;color:var(--inst-gold)}
 .institute-about,.institute-support,.institute-account-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.86fr);gap:clamp(24px,6vw,76px);align-items:start}
 .institute-about p,.institute-support p,.institute-account p,.institute-card p,.institute-values p{color:var(--inst-muted);line-height:1.65}
 .institute-about .institute-byline{font-size:.85rem;color:var(--inst-gold);margin-top:1.2rem}
