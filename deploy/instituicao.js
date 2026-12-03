@@ -92,6 +92,7 @@ if (skyToggle) {
     uniform vec4 sceneActs;
     uniform vec4 galaxyViews;
     uniform vec4 lensActs;
+    uniform vec4 remoteEvents[2];
     uniform vec2 ratio;
     const vec3 cold=vec3(.12,.34,.75);
     const vec3 warm=vec3(1.,.49,.20);
@@ -296,6 +297,22 @@ if (skyToggle) {
       return gain*energy*(hot*(shell*.77+filaments*.29)+vec3(.78,.85,1.)*nucleus*1.12
         +vec3(.53,.42,.72)*wash*.43);
     }
+    vec3 distantRemnant(vec2 p,vec4 event,float foreground,float style){
+      if(event.z<.01)return vec3(0.);
+      vec2 d=(p-event.xy)*ratio;
+      float reach=.039+.011*style;
+      float ds=dot(d,d);
+      if(ds>reach*reach)return vec3(0.);
+      float r=sqrt(ds);
+      float age=event.w;
+      float expansion=mix(.005,reach*.83,age);
+      float fragment=.57+.43*noise(d*190.+vec2(style*5.4,2.8));
+      float dr=(r-expansion)/(.0036+.0054*age);
+      float shell=exp(-dr*dr)*fragment;
+      float core=(1.-smoothstep(.09,.41,age))*exp(-r*175.);
+      vec3 radiation=mix(vec3(.57,.39,.87),vec3(.92,.43,.21),style);
+      return (radiation*shell*.77+vec3(.71,.83,1.)*core*.67)*event.z*foreground;
+    }
     vec3 axialLight(vec2 p,vec2 at,float activity){
       if(activity<.015)return vec3(0.);
       vec2 d=rot(-.20)*((p-at)*ratio);
@@ -350,8 +367,15 @@ if (skyToggle) {
       float obscurity=exp(-density*1.75);
       vec3 night=vec3(.006,.013,.030)+gas+vec3(.77,.84,1.)*scatter*obscurity;
       float farCover=1.-nearer.a*.68;
-      night+=farCover*.77*galaxy(uv,routes[1].xy,.038,.66,.68,.115);
-      night+=farCover*.50*galaxy(uv,routes[1].zw,.020,.43,-.83,.088);
+      night+=farCover*.71*galaxy(uv,routes[1].xy,.036,.66,.68,.041);
+      night+=farCover*.53*galaxy(uv,routes[1].zw,.023,.43,-.83,-.035);
+      // A sparse, more distant group: real projected disks, not extra star dots.
+      vec2 group=vec2(.244,.599)+vec2(sin(time*.009)*.018,cos(time*.013)*.022);
+      night+=farCover*.54*galaxy(uv,group,.025,.73,.27,.030);
+      night+=farCover*.44*galaxy(uv,group+vec2(.073,.067),.018,.51,-.91,-.024);
+      night+=farCover*.42*galaxy(uv,group+vec2(-.089,.046),.022,.60,.83,.025);
+      night+=distantRemnant(uv,remoteEvents[0],obscurity,.08);
+      night+=distantRemnant(uv,remoteEvents[1],obscurity,.93);
       // Two closer passes with independent apparent size and inclination.
       night+=(.97-nearer.a*.44)*galaxy(uv,routes[2].xy,galaxyViews.x,galaxyViews.y,.63,.102);
       night+=(.94-nearer.a*.51)*galaxy(uv,routes[2].zw,galaxyViews.z,galaxyViews.w,-.41,-.091);
@@ -411,7 +435,7 @@ if (skyToggle) {
       // Preserve black sky while compressing highlights above nominal white.
       gl_FragColor=vec4(1.-exp(-max(night,vec3(0.))*1.52),1.);
     }`;
-  const events=new Float32Array(12),routes=new Float32Array(16);
+  const events=new Float32Array(12),remote=new Float32Array(8),routes=new Float32Array(16);
   let fieldTex=null,blankTex=null,fieldFbo=null,fieldW=0,fieldH=0,fieldRow=0,fieldComplete=false;
   let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0;
   let movie=clockOrigin%1800,wall=clockOrigin;
@@ -453,6 +477,14 @@ if (skyToggle) {
     events.set([.480+k*.029,.417+k*.016,-.67+k*.85,a.light,
       .638+l*.024,.330+l*.017,.92+l*.86,b.light,s[0],s[1],c.light,c.progress]);
     gl.uniform4fv(loc.events,events);
+    const f1=windowAt(117,19,101,10,22,48),f2=windowAt(131,71,119,12,27,46);
+    // Independent transient clocks; a close event never disables the deep field.
+    const farA=[[.165,.187],[.306,.303],[.430,.527],[.320,.151]];
+    const farB=[[.828,.206],[.799,.667],[.617,.126],[.907,.551]];
+    const af=farA[Math.floor(rand(f1.slot,107)*farA.length)];
+    const bf=farB[Math.floor(rand(f2.slot,113)*farB.length)];
+    remote.set([af[0],af[1],f1.light,f1.progress,bf[0],bf[1],f2.light,f2.progress]);
+    gl.uniform4fv(loc.remote,remote);
     const h=route(118,77),s0=route(119,14),g1=route(62,31),g2=route(83,42),g3=route(71,63),g4=route(97,58);
     const narrow=sw<700;
     const duet=windowAt(244,94,63,19,115,43);
@@ -576,7 +608,7 @@ if (skyToggle) {
     const attr=gl.getAttribLocation(program,'vertex');
     gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
     const u=name=>gl.getUniformLocation(program,name);
-    loc={time:u('time'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
+    loc={time:u('time'),remote:u('remoteEvents[0]'),events:u('stellarEvents[0]'),detail:u('detail'),view:u('viewportMap'),
       scene:u('sceneActs'),lens:u('lensActs'),galaxy:u('galaxyViews'),atlas:u('dustAtlas'),pass:u('dustPass'),ratio:u('ratio'),routes:u('routes[0]'),convergence:u('convergence'),light:u('cloudLight')};
     const maximum=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     fieldW=Math.min(software?320:640,Math.floor(maximum/1.5));
