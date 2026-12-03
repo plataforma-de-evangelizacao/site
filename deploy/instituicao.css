@@ -1,0 +1,15 @@
+.institution-nav{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.6rem 1.25rem}
+.institution-nav a{font-weight:650;text-underline-offset:.3em}
+.institution-hero .hero-content{text-align:left}
+.institution-hero .hero-intro{max-width:43rem;margin-left:0}
+.institution-hero .hero-actions{justify-content:flex-start}
+.institution .project-body{display:flex;flex-direction:column;align-items:flex-start}
+.institution .project-body .text-button{margin-top:auto}
+.institution .institution-grid{margin:1.5rem 0}
+.institution main section[id]{scroll-margin-top:7rem}
+@media(max-width:760px){
+ .institution .header-inner{display:flex;flex-wrap:wrap;gap:.55rem .85rem;padding-block:.65rem}
+ .institution .institution-nav{justify-content:flex-start;gap:.35rem .8rem;font-size:.83rem}
+ .institution .institution-grid{grid-template-columns:1fr}
+ .institution-hero h1{font-size:clamp(2.45rem,9vw,4rem)}
+}

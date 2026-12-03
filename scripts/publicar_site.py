@@ -10,8 +10,8 @@ from run import build_site
 
 output = ROOT / "_site"
 build_site(ROOT, output)
-# Publish the approved interface at canonical root URLs. Keep former deep
-# content links and the existing donation page intact on legacy.html.
+# Publish the institution at the root, retain the platform at root-level
+# URLs, and keep the original deep content and donation page on legacy.html.
 aurora = output / "v49"
 if (aurora / "index.html").is_file():
     shutil.copy2(output / "index.html", output / "legacy.html")
@@ -31,9 +31,16 @@ if (aurora / "index.html").is_file():
         html = html.replace('href="../aluno/"', 'href="aluno/"')
         html = html.replace("https://plataforma-de-evangelizacao.github.io/site/#doacoes",
                             "legacy.html#doacoes")
+        html = html.replace('href="index.html"', 'href="plataforma.html"')
+        html = html.replace('href="index.html#', 'href="plataforma.html#')
         if name == "index.html":
+            html = html.replace('<nav aria-label="Informações da plataforma">', '<nav aria-label="Informações da plataforma"><a href="./">Instituição Alfa e Ômega</a>', 1)
             html = html.replace("</head>", '<script defer src="assets/legacy-links.js"></script></head>', 1)
-        (output / name).write_text(html, encoding="utf-8")
+        target = "plataforma.html" if name == "index.html" else name
+        (output / target).write_text(html, encoding="utf-8")
+    shutil.copy2(ROOT / "deploy" / "index.html", output / "index.html")
+    for name in ("instituicao.css", "instituicao.js"):
+        shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
     if (ROOT / "jogos").is_dir():
         shutil.copytree(ROOT / "jogos", output / "jogos", dirs_exist_ok=True)
     home_js = output / "assets" / "home.js"
@@ -51,7 +58,7 @@ if (aurora / "index.html").is_file():
             '<p><a id="canonical-destination" href="' + target + '">Acessar a plataforma</a></p></html>',
             encoding="utf-8")
     for name in pages:
-        redirect(aurora / name, "../" if name == "index.html" else "../" + name)
+        redirect(aurora / name, "../plataforma.html" if name == "index.html" else "../" + name)
     redirect(aurora / "administracao.html", "../admin/")
     redirect(output / "administracao.html", "admin/")
     shutil.copy2(ROOT / "deploy" / "legacy-links.js", output / "assets" / "legacy-links.js")
