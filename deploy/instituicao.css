@@ -136,13 +136,17 @@
   100%{transform:translate3d(var(--inst-x2),calc(var(--inst-travel)*-1),0)}
 }
 .inst-sky-art{
-  background-image:url("ceu-fluido.webp");
-  background-repeat:no-repeat;
-  background-size:var(--mural-w,max(124vw,152svh)) var(--mural-h,auto);
-  background-position:var(--mural-x,0px) var(--mural-y,0px);
+  background:
+    radial-gradient(circle at 69% 18.4%,#020309 0 4.5%,#b96b3d 5%,#42334b 5.55%,transparent 7%),
+    radial-gradient(ellipse at 64% 20%,#66402975 0 7%,transparent 24%),
+    radial-gradient(ellipse at 40% 45%,#20355b 0 4%,transparent 33%),
+    radial-gradient(ellipse at 52% 72%,#5b382f 0 2%,transparent 25%),
+    radial-gradient(circle at 77% 87%,#9e6345 0 .3%,transparent 2%),
+    linear-gradient(155deg,#060e20,#02050c 38%,#0c182e 57%,#040811 91%);
 }
 .inst-sky-render{opacity:0}
 .institution.sky-rendering .inst-sky-render{opacity:1}
+.institution.sky-rendering .inst-sky-art{visibility:hidden}
 .inst-sky-shade{
   background:
     linear-gradient(90deg,#02050d8c 0%,#02050d75 34%,#02050d20 62%,#02050d42),
@@ -177,7 +181,7 @@
   border-radius:99px;
   font-size:.73rem;
 }
-.inst-sky-toggle[hidden]{display:none}
+.inst-sky-toggle[hidden],.institution.sky-static .inst-sky-toggle{display:none}
 .inst-sky-toggle:hover{border-color:var(--inst-blue)}
 .inst-sky-toggle:focus-visible{outline:2px solid var(--inst-blue);outline-offset:3px}
 .inst-sky-toggle-icon{width:.53rem;height:.68rem;border-inline:2px solid;display:inline-block}
@@ -196,7 +200,6 @@
   100%{opacity:1;transform:none}
 }
 @media(max-aspect-ratio:6/7){
-  .inst-sky-art{background-position:var(--mural-x,64%) var(--mural-y,0px)}
   .inst-sky-shade{
     background:linear-gradient(90deg,#02050d99,#02050d38 67%,#02050d78),
       linear-gradient(180deg,#02050d32,#02050d08 37%,#02050d25 77%,#02050d73);

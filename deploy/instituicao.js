@@ -11,7 +11,7 @@ if (location.hash) {
   }
 }
 
-// The scene is decorative; all content and the still image work without JS.
+// The scene is decorative; all content and the static fallback work without JS.
 const skyToggle = document.querySelector('.inst-sky-toggle');
 if (skyToggle) {
   const body = document.body;
@@ -45,14 +45,15 @@ if (skyToggle) {
   window.addEventListener('pageshow', event => { if (event.persisted) enter(); });
 }
 
-/* The panorama remains one painting. The scroll transform stays independent
-   of a raster renderer that transports the painting itself through space. */
+/* The panoramic scene is generated analytically. No image samples or video. */
 (() => {
   const canvas=document.querySelector('.inst-sky-render');
   if(!canvas)return;
   const body=document.body;
-  const frame=canvas.parentElement.parentElement,poster=canvas.previousElementSibling;
+  const frame=canvas.parentElement.parentElement;
   const sky=frame.closest('.inst-sky');
+  // Render only the visible scene; the static panorama remains behind it.
+  sky.insertBefore(canvas,sky.querySelector('.inst-sky-shade'));
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const native=CSS.supports('animation-timeline','scroll(root block)');
   if(native)sky.classList.add('inst-pan-native');
@@ -102,8 +103,9 @@ if (skyToggle) {
   const vertex=`
     attribute vec2 vertex;
     varying vec2 uv;
+    uniform vec4 viewportMap;
     void main(){
-      uv=vec2(vertex.x*.5+.5,.5-vertex.y*.5);
+      uv=viewportMap.xy+vec2(vertex.x*.5+.5,.5-vertex.y*.5)*viewportMap.zw;
       gl_Position=vec4(vertex,0.,1.);
     }`;
   const fragment=`
@@ -113,160 +115,168 @@ if (skyToggle) {
     precision mediump float;
     #endif
     varying vec2 uv;
-    uniform sampler2D painting;
     uniform vec4 stellarEvents[3];
     uniform float time;
+    uniform float detail;
     const vec2 ratio=vec2(.6666667,1.);
-    const vec3 mainHole=vec3(.689,.184,.063);
-    const vec3 smallHole=vec3(.774,.869,.009);
-    // A small, continuous projected path for the distant system. The whole
-    // local painting region is transported, including its dark silhouette.
-    vec2 smallView(vec2 p){
-      vec2 delta=vec2(.024*sin(time*.058),.013*sin(time*.081+1.3));
-      vec2 d=(p-smallHole.xy)/vec2(.109,.077);
-      float r=dot(d,d);
-      return p-delta*(1.-smoothstep(.25,1.00,r));
-    }
+    const vec3 cold=vec3(.12,.34,.75);
+    const vec3 warm=vec3(1.,.49,.20);
     mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
-    float lum(vec3 v){return dot(v,vec3(.22,.70,.08));}
-    vec3 tex(vec2 p){return texture2D(painting,clamp(p,.001,.999)).rgb;}
-    // A coherent velocity field transports the original image, not a light overlay.
-    vec2 driftIsland(vec2 p,vec2 pivot,vec2 velocity,vec2 reach){
-      vec2 target=(p-pivot)/reach;
-      float r=dot(target,target);
-      return velocity*exp(-r*r);
+    float h(vec2 p){
+      vec3 v=fract(vec3(p.xyx)*.1031);
+      v+=dot(v,v.yzx+33.33);
+      return fract((v.x+v.y)*v.z);
     }
-    vec2 galaxyView(vec2 p,vec2 centre,vec2 reach,float rate){
-      vec2 d=(p-centre)/reach;
-      float r=dot(d,d);
-      float angle=sin(time*rate)*.28*(1.-smoothstep(.06,1.,r));
-      return centre+rot(angle)*d*reach;
+    float noise(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),
+                 mix(h(i+vec2(0.,1.)),h(i+vec2(1.)),f.x),f.y);
     }
-    vec2 movingImage(vec2 p,float r){
-      float t=time;
-      // Different depths have distinct currents. Stretch and carry the
-      // painted folds instead of moving the whole background as a card.
-      float high=sin(t*.071+p.y*4.-p.x*2.);
-      float deep=cos(t*.059+p.x*5.+p.y*3.);
-      vec2 flow=vec2(
-        high*.023+sin(p.y*10.4-p.x*3.5-t*.135)*.018,
-        deep*.017+sin(p.x*8.3+p.y*7.-t*.119)*.013
-      );
-      flow+=driftIsland(p,vec2(.26,.25),vec2(sin(t*.079),cos(t*.066))*.036,vec2(.29,.15));
-      flow+=driftIsland(p,vec2(.66,.49),vec2(-cos(t*.067),sin(t*.051))*.040,vec2(.30,.19));
-      flow+=driftIsland(p,vec2(.44,.79),vec2(sin(t*.058),-cos(t*.069))*.045,vec2(.39,.18));
-      // Shift whole galaxies gently without adding circular rings.
-      flow+=driftIsland(p,vec2(.131,.078),vec2(sin(t*.094),cos(t*.081))*.033,vec2(.13,.080));
-      flow+=driftIsland(p,vec2(.260,.157),vec2(-sin(t*.082),sin(t*.091))*.035,vec2(.12,.078));
-      flow+=driftIsland(p,vec2(.129,.798),vec2(cos(t*.067),sin(t*.073))*.032,vec2(.13,.080));
-      // Keep ambient flow from fetching the same dark silhouette again.
-      float clearSmall=smoothstep(.094,.195,length(p-smallHole.xy));
-      float safe=smoothstep(1.55,3.05,r)*clearSmall;
-      vec2 edges=smoothstep(vec2(.002),vec2(.043),p)
-                  *(1.-smoothstep(vec2(.957),vec2(.998),p));
-      vec2 q=p+flow*safe*edges;
-      q=galaxyView(q,vec2(.131,.078),vec2(.070,.038),.084);
-      q=galaxyView(q,vec2(.260,.157),vec2(.053,.043),.106);
-      return galaxyView(q,vec2(.129,.798),vec2(.059,.031),.073);
+    float fBm(vec2 p){
+      float v=.52*noise(p);
+      p=mat2(1.72,1.06,-1.06,1.72)*p+vec2(4.2,8.9);
+      v+=.25*noise(p);
+      if(detail<.2)return v+.112;
+      p=mat2(1.65,-1.21,1.21,1.65)*p+vec2(4.1,1.7);
+      v+=.128*noise(p);
+      if(detail<.5)return v+.048;
+      p=mat2(1.93,.87,-.87,1.93)*p+vec2(-3.1,7.2);
+      return v+.065*noise(p)+.032*noise(p*2.13);
     }
-    vec3 orbit(vec2 p,vec3 center,float angle,float tilt,vec3 base){
-      vec2 d=(p-center.xy)*ratio;
-      if(abs(d.x)>center.z*4.8||abs(d.y)>center.z*1.85)return base;
-      float shadow=length(d)/center.z;
-      if(shadow<1.15)return base;
-      vec2 plane=rot(angle)*d;
-      plane.y/=tilt;
-      float r=length(plane)/center.z;
-      if(r>4.7||r<1.02)return base;
-      float rim=smoothstep(1.15,1.32,shadow);
-      float width=smoothstep(1.04,1.28,r)*(1.-smoothstep(3.50,4.7,r));
-      float lane=smoothstep(.061,.32,lum(base))*rim*width;
-      if(lane<.006)return base;
-      float theta=atan(plane.y,plane.x);
-      // The front of the disk has its own projected depth; carry identifiable
-      // painted knots along both the near and far sides without moving the edge.
-      float turn=time*.72/pow(max(r,1.10),1.5);
-      // Read painted knots farther upstream along the projected orbital path.
-      // A varying tangential offset leaves the sampled radius unchanged.
-      float k=.23*sin(theta*2.-turn*1.65+r*.65)+.14*sin(theta*3.-turn*2.25-r*.40);
-      float phase=theta+k;
-      vec2 moved=rot(-angle)*vec2(cos(phase),sin(phase)*tilt)*r*center.z;
-      vec3 strands=tex(center.xy+moved/ratio);
-      float visible=smoothstep(.025,.20,lum(strands));
-      vec3 transported=mix(base,strands,visible);
-      return mix(base,transported,lane*.85);
+    float soft(float x){return 1./(1.+x*x);}
+    float stars(vec2 p,float scale,float gain){
+      vec2 g=p*scale,i=floor(g);
+      float id=h(i);
+      vec2 jitter=vec2(h(i+9.1),h(i+27.8))*.54+.23;
+      float r=length(fract(g)-jitter);
+      float s=.033+.045*id*id;
+      float active=smoothstep(.79,.99,id);
+      return gain*active*(1.-smoothstep(s*.33,s+.025,r))*(.83+.17*sin(id*51.+time*.17));
     }
-    // A young star lights gas already present in the painting. A narrow
-    // bipolar outflow picks out existing folds rather than adding a logo/ring.
-    vec3 nursery(vec2 p,vec3 gas,vec2 center,float angle,float stage){
-      vec2 q=(p-center)*ratio;
-      vec2 x=rot(angle)*q;
-      if(abs(x.x)>.066||abs(x.y)>.047)return vec3(0.);
-      float t=time;
-      float breath=.52+.48*stage;
-      float density=smoothstep(.026,.20,lum(gas));
-      float cocoon=exp(-dot(q*vec2(29.,40.),q*vec2(29.,40.)));
-      float along=abs(x.x);
-      float width=.0013+.053*along;
-      float through=smoothstep(.003,.012,along)*(1.-smoothstep(.035,.060,along));
-      float filament=(x.y-.043*x.x)/width;
-      float channel=exp(-filament*filament);
-      float beads=.66+.34*sin(along*330.-t*1.4);
-      float jet=through*channel*beads*(.15+.85*density);
-      vec2 seed=q*441.;
-      float core=exp(-dot(seed,seed));
-      vec3 amber=vec3(1.,.61,.34);
-      return breath*(.23*amber*core+.36*gas*amber*cocoon*density+.22*vec3(.64,.83,1.)*jet);
+    vec3 galaxy(vec2 p,vec2 at,float size,float tilt,float angle,float speed){
+      vec2 d=rot(angle)*((p-at)*ratio/size);
+      d.y/=tilt;
+      float r=length(d);
+      if(r>1.46)return vec3(0.);
+      float theta=atan(d.y,d.x);
+      float twist=theta*2.-4.15*log(max(.077,r))+time*speed;
+      float arms=pow(.5+.5*cos(twist),4.);
+      float grains=.58+.42*noise(rot(time*speed*.4)*d*47.);
+      float fall=1.-smoothstep(.55,1.36,r);
+      float core=exp(-r*7.);
+      float glow=exp(-r*2.35)*(.24+.76*arms)*fall*grains;
+      float lanes=pow(.5+.5*cos(twist-.58),13.)*fall;
+      return vec3(.77,.43,.23)*core*.83+cold*glow*.96
+        +vec3(.94,.63,.38)*lanes*glow*.65;
     }
-    vec3 frontRibbon(vec2 p,vec3 base){
-      float x=p.x-mainHole.x;
-      float spine=.199-.105*x-1.25*x*x;
-      float y=p.y-spine;
-      // Only transport the warm grains already on the foreground ribbon.
-      // Low-light pixels and the shape of its dark surroundings stay fixed.
-      float lane=(1.-smoothstep(.006,.019,abs(y)))
-        *smoothstep(.18,.43,lum(base))*smoothstep(.035,.17,base.r-base.b);
-      if(lane<.004)return base;
-      float dx=.020*sin(time*.43+x*37.+y*65.)+.010*sin(time*.27-x*71.);
-      float xx=x+dx;
-      float yy=.199-.105*xx-1.25*xx*xx;
-      vec3 carried=tex(vec2(p.x+dx,yy+y));
-      return mix(base,carried,lane*smoothstep(.18,.45,lum(carried))*.70);
+    vec3 nebula(vec2 p,out float density){
+      // Three differently moving layers of dust and gas, in one shared panorama.
+      vec2 q=p*vec2(8.1,12.0);
+      vec2 w=vec2(fBm(q*.63+vec2(time*.029,1.4)),fBm(q*.59+vec2(5.5,-time*.025)))-.48;
+      vec2 d=q+w*vec2(3.6,4.2);
+      float n=fBm(d+vec2(-time*.035,time*.017));
+      float grain=noise(d*12.1+vec2(-time*.064,0.));
+      float knots=noise(d*5.8+vec2(6.7,time*.030));
+      float diagonal=.54+(p.x-.5)*.59+.081*sin(p.x*11.7);
+      float arch=.187+.057*sin(p.x*7.8+1.9)-.17*(p.x-.48);
+      float lower=.756+.053*sin(p.x*12.)+.15*(p.x-.55);
+      float blue=exp(-((p.y-diagonal)*(p.y-diagonal)*20.25));
+      float amber=exp(-((p.y-arch)*(p.y-arch)*225.))*.44+exp(-((p.y-lower)*(p.y-lower)*70.56))*.66;
+      float support=max(blue*.96,amber*.80);
+      density=smoothstep(.32,.65,n)*support;
+      float fold=exp(-abs(n-.492+(knots-.48)*.045)*31.)*smoothstep(.22,.79,support);
+      float scatterFold=pow(fold,2.)*(.36+.64*knots);
+      float filigree=pow(max(0.,1.-abs(noise(d*2.7)-.46)*2.1),10.)*density;
+      float attenuation=1.-smoothstep(.63,.76,n)*.58;
+      vec3 cobalt=vec3(.031,.125,.266);
+      vec3 dust=mix(cobalt,vec3(.292,.136,.056),clamp(amber*1.43+w.x*.8,0.,.88));
+      return dust*(.25+density*1.51)*support + attenuation*
+        (mix(vec3(.055,.184,.37),vec3(.53,.223,.079),clamp(amber*1.38,0.,.90))
+        *(fold*.44+filigree*.40)*(.46+grain*.62))
+        +scatterFold*attenuation*mix(vec3(.10,.31,.51),vec3(.51,.26,.11),amber)*.44;
     }
-    vec3 remnant(vec2 p,vec3 base,vec2 center,float energy,float age){
-      vec2 q=(p-center)*ratio;
-      float r=length(q);
-      if(r>.097)return vec3(0.);
-      float gas=smoothstep(.024,.23,lum(base));
-      // Illuminated existing ejecta; no drawn shockwave or full-screen flash.
-      float reach=mix(.021,.086,age);
-      float ejecta=1.-smoothstep(reach*.50,reach,r);
-      float spark=exp(-r*r*7700.)*(1.-smoothstep(.26,.83,age));
-      return vec3(1.,.70,.48)*(base*gas*ejecta*.62+spark*.14)*energy;
+    vec3 disk(vec2 p,vec2 center,float radius,float tilt,float angle,vec3 col,float intensity){
+      vec2 q=rot(angle)*((p-center)*ratio/radius);
+      if(abs(q.x)>4.9||abs(q.y)>2.65)return col;
+      float r=length(q),a=atan(q.y,q.x);
+      float silhouette=1.-smoothstep(.96,1.015,r);
+      float lane=length(vec2(q.x,q.y/tilt));
+      float rate=.63/pow(max(lane,1.01),1.5);
+      float orbitPhase=a-time*rate;
+      vec2 stream=vec2(lane*4.8, sin(orbitPhase)*2.4+cos(orbitPhase*2.)*1.4);
+      float eddies=.71*noise(stream)+.29*noise(stream*2.13+vec2(3.3,7.1));
+      float filaments=.5+.5*sin(lane*8.4+sin(orbitPhase*2.)*1.8+eddies*5.2);
+      float grain=.43+.40*smoothstep(.15,.85,eddies)+.17*filaments*eddies;
+      float born=smoothstep(1.01,1.24,lane)*(1.-smoothstep(2.52,4.55,lane));
+      float sheet=born*grain*exp(-max(0.,lane-1.05)*.82)*(1.-silhouette);
+      // Lensed image of the far gas above the dark shadow.
+      float lensR=length(vec2(q.x,q.y*(.83+.16*smoothstep(-.45,.65,q.y))));
+      float rear=exp(-abs(lensR-1.12)*13.5)*(1.-silhouette);
+      rear*=.38+.62*(1.-smoothstep(-.55,.30,q.y));
+      float ray=exp(-abs(lensR-1.035)*57.)*(1.-silhouette)*.39;
+      float arcGrain=.72+.28*sin(a*5.3-time*.38+q.x*8.);
+      // Front crossing is part of the disk, not an oscillation of the shadow.
+      float curve=.24-.064*q.x*q.x;
+      float dy=q.y-curve;
+      float front=exp(-(dy*dy*320.))*
+        (1.-smoothstep(.26,2.72,abs(q.x)))*(.69+.31*sin(q.x*15.-time*.69+dy*12.));
+      float doppler=.64+.36*(1.-smoothstep(-1.75,1.67,q.x));
+      float emission=(sheet*.94+rear*arcGrain*.88+ray+front*.72)*doppler;
+      vec3 gold=mix(vec3(.83,.22,.05),vec3(1.0,.79,.49),clamp(emission*1.12,0.,1.));
+      vec3 dark=col*(1.-silhouette*intensity*.98);
+      return dark+gold*emission*intensity;
+    }
+    vec3 ignition(vec2 p,vec4 event,float density,float gain){
+      vec2 d=(p-event.xy)*ratio;
+      float r=length(d);
+      if(r>.091)return vec3(0.);
+      float energy=event.z,age=event.w;
+      float shell=1.-smoothstep(.005,mix(.029,.081,age),r);
+      float knot=exp(-r*180.)*(1.-smoothstep(.12,.79,age));
+      float veins=noise(d*100.+p*40.)*.43+.57;
+      return warm*(shell*density*.54*veins+knot*.50)*energy*gain;
+    }
+    vec3 cradle(vec2 p,vec4 event,float density){
+      vec2 q=(p-event.xy)*ratio;
+      if(length(q)>.076)return vec3(0.);
+      float depth=exp(-length(q)*28.);
+      vec2 beam=rot(event.z)*q;
+      float line=exp(-abs(beam.y)*330.)*exp(-abs(beam.x)*38.);
+      float drift=.68+.32*sin(time*.68-abs(beam.x)*230.);
+      return (vec3(1.,.67,.40)*exp(-length(q)*375.)*.59
+        +vec3(.38,.56,.97)*line*drift*.13+
+        vec3(.36,.32,.62)*density*depth*.49)*(.37+.63*event.w);
     }
     void main(){
-      float shadow=length((uv-mainHole.xy)*ratio)/mainHole.z;
-      vec2 remote=smallView(uv);
-      float shadow2=length((remote-smallHole.xy)*ratio)/smallHole.z;
-      // The protected dark shape always samples the exact original UV.
-      if(shadow<1.15||shadow2<1.15){
-        vec3 still=tex(shadow<1.15?uv:remote);
-        gl_FragColor=vec4(shadow<1.15?frontRibbon(uv,still):still,1.);return;
-      }
-      vec2 p=movingImage(remote,shadow);
-      vec3 base=tex(p);
-      vec3 col=orbit(uv,mainHole,.14,.37,base);
-      col=mix(col,frontRibbon(uv,base),1.-smoothstep(1.15,1.54,shadow));
-      col=orbit(remote,smallHole,.35,.38,col);
-      vec4 a=stellarEvents[0],b=stellarEvents[1],c=stellarEvents[2];
-      vec3 activity=nursery(p,base,a.xy,a.z,a.w)
-        +.70*nursery(p,base,b.xy,b.z,b.w)+remnant(p,base,c.xy,c.z,c.w);
-      gl_FragColor=vec4(clamp(col+activity,0.,1.),1.);
+      float density=0.;
+      vec3 gas=nebula(uv,density);
+      vec2 sky=uv*ratio;
+      float scatter=stars(sky,174.,.52)+stars(sky-vec2(.081,.041),78.,.59);
+      if(detail>.45)scatter+=stars(sky+vec2(.013,.006),263.,.39);
+      vec3 night=vec3(.009,.019,.048)+gas+vec3(.73,.82,1.)*scatter*(1.-density*.68);
+      night+=galaxy(uv,vec2(.137+.015*sin(time*.061),.083+.007*cos(time*.049)),.026,.56,-.55,.13);
+      night+=galaxy(uv,vec2(.262-.018*sin(time*.033),.162+.011*sin(time*.053)),.020,.42,-.44,.14);
+      night+=galaxy(uv,vec2(.179+.025*cos(time*.048),.791+.011*sin(time*.039)),.036,.62,.63,.10);
+      night+=galaxy(uv,vec2(.608-.012*cos(time*.034),.882+.006*cos(time*.047)),.022,.49,-.41,.19);
+      night+=cradle(uv,stellarEvents[0],density)+.65*cradle(uv,stellarEvents[1],density);
+      night+=ignition(uv,stellarEvents[2],density,1.0);
+      // A dim diffuse remnant survives after the transient fades.
+      night+=warm*exp(-length((uv-vec2(.505,.772))*ratio)*29.)*density*.39;
+      night=disk(uv,vec2(.692,.184),.058,.244,-.14,night,.98);
+      vec2 low=vec2(.767+.020*sin(time*.071),.873+.013*sin(time*.055+1.3));
+      float k=time*.148;
+      vec2 sep=vec2(.036*cos(k),.013*sin(k));
+      float apparent=smoothstep(.011,.024,length(sep*ratio));
+      if(apparent>.004) night=disk(uv,low+sep,.0072,.28,.32,night,apparent*.73);
+      night=disk(uv,low,.0105,.266,-.24,night,.93);
+      gl_FragColor=vec4(1.-exp(-night*1.55),1.);
     }`;
   const events=new Float32Array(12);
   let gl,program,loc,raf=0,ready=false,starting=false,lost=false,prev=0;
   let movie=clockOrigin%1800,wall=clockOrigin;
-  let sizeBias=1,slow=0,resizePending=false;
+  let sizeBias=1,slow=0,resizePending=false,software=false,detail=1;
+  let unusable=0,staticSky=false;
   // Time-derived variants retain their state on reload. Independent clocks mean
   // a newborn and an old remnant can be visible at once, not a shared sequence.
   function rand(n,s){
@@ -296,13 +306,29 @@ if (skyToggle) {
     gl.uniform4fv(loc.events,events);
   }
   function fit(){
-    const px=(sw<700?1000000:1810000)*sizeBias;
-    const w=Math.round(Math.sqrt(px/1.5));
-    canvas.width=w;canvas.height=Math.round(w*1.5);
+    const aspect=sw/Math.max(1,sh);
+    const px=Math.min(sw*sh,sw<700?340000:645000)*sizeBias;
+    canvas.width=Math.max(1,Math.round(Math.sqrt(px*aspect)));
+    canvas.height=Math.max(1,Math.round(canvas.width/aspect));
     gl.viewport(0,0,canvas.width,canvas.height);
   }
+  function drawVisible(){
+    const p=progress();
+    gl.uniform4f(loc.view,-pan(p)/W,p*extent*scrollShare/H,sw/W,sh/H);
+    gl.uniform1f(loc.time,movie);
+    gl.uniform1f(loc.detail,detail);activity();
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    if(!body.classList.contains('sky-rendering'))body.classList.add('sky-rendering');
+  }
+  function showStatic(){
+    staticSky=true;
+    if(raf)cancelAnimationFrame(raf);
+    raf=0;prev=0;canvas.hidden=true;
+    body.classList.add('sky-static');
+    body.classList.remove('sky-rendering');
+  }
   function playing(){
-    return !lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
+    return !staticSky&&!lost&&!reduced.matches&&!document.hidden&&!body.classList.contains('sky-paused');
   }
   function pulse(now){
     raf=0;
@@ -310,12 +336,17 @@ if (skyToggle) {
     if(!prev)prev=now-40;
     const elapsed=now-prev;
     if(elapsed>=38){
-      if(elapsed>125)slow++;else slow=Math.max(0,slow-1);
-      if(slow>=8&&sizeBias>.62){sizeBias*=.83;fit();slow=0;}
-      movie+=Math.min(elapsed,105)*.001;wall+=elapsed*.001;prev=now;
-      gl.uniform1f(loc.time,movie);activity();
-      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-      if(!body.classList.contains('sky-rendering'))body.classList.add('sky-rendering');
+      if(elapsed>83)slow++;else slow=Math.max(0,slow-1);
+      if(slow>=7&&sizeBias>.20){
+        sizeBias*=.76;detail=sizeBias>.60?1:(sizeBias>.35?.49:.19);
+        fit();slow=0;
+      }
+      // Decorative rendering must yield to page interaction on slow devices.
+      if(sizeBias<=.20 && elapsed>195)unusable++;
+      else unusable=Math.max(0,unusable-1);
+      if(unusable>=6){showStatic();return;}
+      movie+=Math.min(elapsed,195)*.001;wall+=elapsed*.001;prev=now;
+      drawVisible();
     }
     raf=requestAnimationFrame(pulse);
   }
@@ -327,32 +358,23 @@ if (skyToggle) {
   function start(){
     if(starting||ready||!playing())return;
     starting=true;
-    const url=getComputedStyle(poster).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
     gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});
-    if(!url||!gl)return;
+    if(!gl){showStatic();return;}
+    const info=gl.getExtension('WEBGL_debug_renderer_info');
+    software=!!info&&/swiftshader|llvmpipe|softpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+    if(software){sizeBias=.32;detail=.19;}
     const v=compile(gl.VERTEX_SHADER,vertex),f=compile(gl.FRAGMENT_SHADER,fragment);
-    if(!v||!f)return;
+    if(!v||!f){showStatic();return;}
     program=gl.createProgram();gl.attachShader(program,v);gl.attachShader(program,f);gl.linkProgram(program);
-    if(!gl.getProgramParameter(program,gl.LINK_STATUS))return;
-    const img=new Image();
-    img.onload=()=>{
-      if(lost)return;
-      gl.useProgram(program);
-      const buf=gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-      const attr=gl.getAttribLocation(program,'vertex');
-      gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
-      loc={time:gl.getUniformLocation(program,'time'),events:gl.getUniformLocation(program,'stellarEvents[0]')};
-      const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
-      fit();canvas.hidden=false;ready=true;wake();
-    };
-    img.src=url;
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS)){showStatic();return;}
+    gl.useProgram(program);
+    const buf=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    const attr=gl.getAttribLocation(program,'vertex');
+    gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
+    loc={time:gl.getUniformLocation(program,'time'),events:gl.getUniformLocation(program,'stellarEvents[0]'),detail:gl.getUniformLocation(program,'detail'),view:gl.getUniformLocation(program,'viewportMap')};
+    fit();canvas.hidden=false;ready=true;wake();
   }
   function wake(){
     if(!playing()){
@@ -369,7 +391,18 @@ if (skyToggle) {
   }
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;wake();});
   canvas.addEventListener('webglcontextrestored',()=>{lost=false;ready=false;starting=false;wake();});
-  window.addEventListener('resize',()=>{if(ready){resizePending=true;wake();}},{passive:true});
+  let frozenFrame=0;
+  const frozenView=()=>{
+    if(!ready||staticSky||lost||playing()||reduced.matches||document.hidden||frozenFrame)return;
+    frozenFrame=requestAnimationFrame(()=>{
+      frozenFrame=0;
+      if(!ready||staticSky||lost||playing()||reduced.matches||document.hidden)return;
+      if(resizePending){resizePending=false;fit();}
+      drawVisible();
+    });
+  };
+  window.addEventListener('scroll',frozenView,{passive:true});
+  window.addEventListener('resize',()=>{if(ready){resizePending=true;wake();frozenView();}},{passive:true});
   window.addEventListener('pageshow',wake);
   document.addEventListener('visibilitychange',wake);
   document.querySelector('.inst-sky-toggle')?.addEventListener('click',wake);
