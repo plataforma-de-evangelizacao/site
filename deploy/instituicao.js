@@ -45,8 +45,8 @@ if (skyToggle) {
   window.addEventListener('pageshow', event => { if (event.persisted) enter(); });
 }
 
-/* The panorama's scroll transform stays independent of the ambient renderer.
-   The image remains sharp; WebGL paints only transparent changes to light. */
+/* The panorama remains one painting. The scroll transform stays independent
+   of a raster renderer that transports the painting itself through space. */
 (() => {
   const canvas=document.querySelector('.inst-sky-render');
   if(!canvas)return;
@@ -120,32 +120,60 @@ if (skyToggle) {
     mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
     float lum(vec3 v){return dot(v,vec3(.22,.70,.08));}
     vec3 tex(vec2 p){return texture2D(painting,clamp(p,.001,.999)).rgb;}
-    vec4 orbit(vec2 p,vec3 center,float angle,float tilt,vec3 base){
+    // A coherent velocity field transports the original image, not a light overlay.
+    vec2 galaxy(vec2 p,vec2 pivot,float width,float a){
+      vec2 d=(p-pivot)*ratio;
+      float r=length(d);
+      float weight=1.-smoothstep(width*.43,width,r);
+      return (rot(a*weight)*d-d)/ratio;
+    }
+    vec2 movingImage(vec2 p,float r,float r2){
+      float t=time;
+      vec2 flow=vec2(
+        sin(p.y*10.4-p.x*3.5-t*.26)*.010+sin(p.y*22.+p.x*5.+t*.19)*.005,
+        sin(p.x*8.3+p.y*7.-t*.22)*.008+sin(p.x*19.-p.y*16.+t*.16)*.004
+      );
+      // Large clouds share a drift while smaller filaments travel within them.
+      float lower=smoothstep(.29,.54,p.y);
+      flow+=vec2(sin(t*.24+p.y*5.)*.010,cos(t*.21+p.x*7.)*.006)*lower;
+      flow+=galaxy(p,vec2(.131,.078),.057,t*.066);
+      flow+=galaxy(p,vec2(.260,.157),.052,t*-.073);
+      flow+=galaxy(p,vec2(.129,.798),.052,t*.059);
+      vec2 q=p-vec2(.505,.772);
+      flow+=q*exp(-dot(q,q)*190.)*sin(t*.44)*.072;
+      float safe=smoothstep(1.55,3.05,r)*smoothstep(1.34,3.20,r2);
+      vec2 edges=smoothstep(vec2(.002),vec2(.043),p)
+                  *(1.-smoothstep(vec2(.957),vec2(.998),p));
+      return p+flow*safe*edges;
+    }
+    vec3 orbit(vec2 p,vec3 center,float angle,float tilt,vec3 base){
       vec2 d=(p-center.xy)*ratio;
-      if(abs(d.x)>center.z*4.6||abs(d.y)>center.z*1.7)return vec4(0.);
-      float q=length(d)/center.z;
-      if(q<1.03)return vec4(0.);
+      if(abs(d.x)>center.z*4.8||abs(d.y)>center.z*1.85)return base;
+      float shadow=length(d)/center.z;
+      if(shadow<1.15)return base;
       vec2 plane=rot(angle)*d;
       plane.y/=tilt;
       float r=length(plane)/center.z;
-      if(r>4.2||r<1.01)return vec4(0.);
-      float edge=smoothstep(1.03,1.32,q);
-      float belt=smoothstep(1.01,1.43,r)*(1.-smoothstep(2.8,4.2,r));
-      float ink=smoothstep(.08,.39,lum(base));
-      float mask=edge*belt*ink;
-      if(mask<.005)return vec4(0.);
-      // Differential transport, using filaments from the actual painting, not drawn rings.
-      float theta=atan(plane.y,plane.x);
-      float phase=theta-time*(.30+.095/(.44+r*r))+.73*log(r);
-      vec2 loc=rot(-angle)*vec2(cos(phase),sin(phase)*tilt)*r*center.z;
-      vec2 ahead=rot(-angle)*vec2(cos(phase+.19),sin(phase+.19)*tilt)*r*center.z;
-      vec3 a=tex(center.xy+loc/ratio),b=tex(center.xy+ahead/ratio);
-      float filament=clamp(lum(a)*1.31-lum(b)*.52,0.,.72);
-      vec3 chroma=mix(vec3(.54,.70,1.),vec3(1.,.76,.47),smoothstep(.23,.68,base.r));
-      vec3 color=base*(.70+.61*filament)+(.08+.49*filament)*chroma*ink;
-      return vec4(clamp(color,0.,1.),mask*.89);
+      if(r>4.7||r<1.02)return base;
+      float rim=smoothstep(1.15,1.37,shadow);
+      float width=smoothstep(1.06,1.47,r)*(1.-smoothstep(3.25,4.7,r));
+      float lane=smoothstep(.075,.44,lum(base))*rim*width;
+      if(lane<.006)return base;
+      float angle0=atan(plane.y,plane.x);
+      // Each distance from the centre turns at a different rate. Transfer the
+      // original filament texture tangentially, never reposition the silhouette.
+      float turn=time*(.42+.14/(.48+r*r));
+      float phase=angle0-turn+.42*log(r);
+      vec2 spun=rot(-angle)*vec2(cos(phase),sin(phase)*tilt)*r*center.z;
+      vec2 near=rot(-angle)*vec2(cos(phase+.17),sin(phase+.17)*tilt)*r*center.z;
+      vec3 strands=tex(center.xy+spun/ratio),soft=tex(center.xy+near/ratio);
+      float detail=clamp(lum(strands)-.58*lum(soft),-.26,.58);
+      vec3 warm=mix(vec3(.67,.81,1.),vec3(1.,.72,.47),smoothstep(.16,.55,base.r));
+      vec3 advected=base*(.73+.50*smoothstep(.05,.59,lum(strands)))+
+                    warm*(.11+.58*detail);
+      return mix(base,clamp(advected,0.,1.),lane*.91);
     }
-    vec3 insideCloud(vec2 p,vec4 c,float age,float way,vec3 base){
+    vec3 insideCloud(vec2 p,vec2 imagePos,vec4 c,float age,float way,vec3 base){
       if(c.w<.003)return vec3(0.);
       vec2 d=(p-c.xy)*vec2(.77,1.);
       d=rot(way)*d;
@@ -155,8 +183,8 @@ if (skyToggle) {
       float traveling=1.-smoothstep(c.z*.085,c.z*.88,abs(d.x-where));
       float spill=1.-smoothstep(c.z*.07,c.z*.66,abs(y));
       float l=lum(base);
-      float ridge=lum(tex(p+vec2(.004,-.005)));
-      float shade=lum(tex(p-vec2(.006,-.004)));
+      float ridge=lum(tex(imagePos+vec2(.004,-.005)));
+      float shade=lum(tex(imagePos-vec2(.006,-.004)));
       // Bright tissue and the edge of a fold receive the light; holes in the cloud do not.
       float vein=smoothstep(.025,.23,l)*(.38+.62*smoothstep(.006,.083,abs(ridge-shade)));
       float room=1.-smoothstep(.49,.91,l);
@@ -166,19 +194,16 @@ if (skyToggle) {
     void main(){
       float shadow=length((uv-mainHole.xy)*ratio)/mainHole.z;
       float shadow2=length((uv-smallHole.xy)*ratio)/smallHole.z;
-      if(shadow<1.035||shadow2<1.035){gl_FragColor=vec4(0.);return;}
-      vec3 base=tex(uv);
-      vec4 ring=orbit(uv,mainHole,.14,.34,base);
-      vec4 smallRing=orbit(uv,smallHole,.35,.38,base);
-      if(smallRing.a>ring.a)ring=smallRing;
-      vec3 lightning=(insideCloud(uv,activeClouds[0],plumeTime.x,plumeTime.z,base)
-                +insideCloud(uv,activeClouds[1],plumeTime.y,plumeTime.w,base))
-                *smoothstep(1.035,1.49,shadow)*smoothstep(1.035,1.55,shadow2);
-      float light=lum(lightning);
-      float alpha=clamp(max(ring.a,light*1.8),0.,.91);
-      if(alpha<.003){gl_FragColor=vec4(0.);return;}
-      vec3 shifted=mix(base,ring.rgb,ring.a/max(alpha,.001));
-      gl_FragColor=vec4(clamp(shifted+lightning/max(alpha,.001),0.,1.),alpha);
+      // The protected dark shape always samples the exact original UV.
+      if(shadow<1.15||shadow2<1.15){gl_FragColor=vec4(tex(uv),1.);return;}
+      vec2 p=movingImage(uv,shadow,shadow2);
+      vec3 base=tex(p);
+      vec3 col=orbit(uv,mainHole,.14,.37,base);
+      col=orbit(uv,smallHole,.35,.38,col);
+      vec3 lightning=(insideCloud(uv,p,activeClouds[0],plumeTime.x,plumeTime.z,base)
+                +insideCloud(uv,p,activeClouds[1],plumeTime.y,plumeTime.w,base))
+                *smoothstep(1.15,1.58,shadow)*smoothstep(1.15,1.65,shadow2);
+      gl_FragColor=vec4(clamp(col+lightning,0.,1.),1.);
     }`;
   const stormSites=[[.32,.173,.13,-.20],[.55,.324,.14,-.59],[.67,.409,.13,-.76],
     [.76,.52,.10,-.71],[.49,.59,.16,.16],[.57,.70,.12,-.32],[.45,.82,.13,.25],[.66,.882,.12,-.58]];
@@ -202,7 +227,7 @@ if (skyToggle) {
     gl.uniform4fv(loc.lights,lights);gl.uniform4fv(loc.plume,stages);
   }
   function fit(){
-    const px=(sw<700?178000:405000)*sizeBias;
+    const px=(sw<700?710000:1035000)*sizeBias;
     const w=Math.round(Math.sqrt(px/1.5));
     canvas.width=w;canvas.height=Math.round(w*1.5);
     gl.viewport(0,0,canvas.width,canvas.height);
@@ -217,7 +242,7 @@ if (skyToggle) {
     const elapsed=now-prev;
     if(elapsed>=38){
       if(elapsed>125)slow++;else slow=Math.max(0,slow-1);
-      if(slow>=8&&sizeBias>.54){sizeBias*=.77;fit();slow=0;}
+      if(slow>=7&&sizeBias>.42){sizeBias*=.76;fit();slow=0;}
       movie+=Math.min(elapsed,105)*.001;wall+=elapsed*.001;prev=now;
       gl.uniform1f(loc.time,movie%2400);storm();
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
@@ -234,7 +259,7 @@ if (skyToggle) {
     if(starting||ready||!playing())return;
     starting=true;
     const url=getComputedStyle(poster).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
-    gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});
+    gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'low-power'});
     if(!url||!gl)return;
     const v=compile(gl.VERTEX_SHADER,vertex),f=compile(gl.FRAGMENT_SHADER,fragment);
     if(!v||!f)return;
