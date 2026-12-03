@@ -107,35 +107,35 @@ if (skyToggle) {
       return data.w*(vec3(1.,.44,.18)*(mist+shock)+vec3(1.,.84,.64)*core);
     }
     void main() {
-      vec2 q=uv;
-      vec2 flow=vec2(sin(q.y*7.+t*.25)+.46*sin(q.x*10.-t*.33),
-                      cos(q.x*6.-t*.2)+.55*sin(q.y*9.+t*.21));
-      q+=flow*vec2(.008,.014)*(1.-smoothstep(.26,.55,abs(uv.x-.5)));
-      vec2 d=(q-hole)*aspect;
-      float radius=length(d);
-      float influence=1.-smoothstep(.13,.5,radius);
-      float held=smoothstep(.057,.142,radius);
-      // Differential rotation distorts the real accretion texture near the rim.
-      float shear=held*influence*(.29*sin(t*.62+radius*15.)+.13*sin(t*.37-radius*22.));
-      vec2 bent=spin(shear)*d;
-      bent*=1.+.025*held*influence*sin(t*.85+radius*37.);
-      q=hole+bent/aspect;
+      // Keep the original silhouette and its image coordinates fixed.
+      float radius=length((uv-hole)*aspect);
+      if (radius < .154) {
+        gl_FragColor=vec4(texture2D(sky,uv).rgb,1.);
+        return;
+      }
+      float openSky=smoothstep(.155,.36,radius);
+      vec2 flow=vec2(sin(uv.y*7.+t*.071)+.46*sin(uv.x*10.-t*.086),
+                      cos(uv.x*6.-t*.056)+.55*sin(uv.y*9.+t*.062));
+      vec2 q=uv+flow*vec2(.008,.014)*openSky
+                    *(1.-smoothstep(.26,.55,abs(uv.x-.5)));
       vec3 col=texture2D(sky,clamp(q,.001,.999)).rgb;
 
-      // Material streams flow on a tilted disk and fade at the dark horizon.
-      if(radius<.62 && radius>.064) {
+      // Only the light and matter in the accretion disk move, not its geometry.
+      if(radius<.55 && radius>.148) {
         vec2 m=spin(.21)*((uv-hole)*aspect);
         m.y*=2.55;
         float r=length(m);
         float a=atan(m.y,m.x);
-        float arms=pow(max(0.,sin(3.*a+14.*r+t*1.32)),5.);
-        float knots=pow(max(0.,sin(8.*a-10.*r+t*1.72)),3.);
-        float envelope=smoothstep(.126,.17,r)*(1.-smoothstep(.21,.6,r));
-        col+=vec3(.32,.42,.56)*arms*(.36+.64*knots)*envelope*.23;
+        float arms=pow(max(0.,sin(3.*a+15.*r+t*.37)),5.);
+        float knots=pow(max(0.,sin(7.*a+12.*r+t*.21)),3.);
+        float edge=smoothstep(.148,.182,radius);
+        float envelope=smoothstep(.17,.21,r)*(1.-smoothstep(.25,.55,r));
+        col+=mix(vec3(.29,.48,.72),vec3(.72,.46,.25),.5+.5*sin(a+t*.044))
+              *arms*(.34+.66*knots)*envelope*edge*.27;
       }
 
       // Stars have sub-pixel-aware, soft point-spread profiles, no hard dots.
-      vec2 starUv=uv*vec2(91.,52.)+vec2(t*.043,-t*.027);
+      vec2 starUv=uv*vec2(91.,52.)+vec2(t*.008,-t*.005);
       vec2 cell=floor(starUv);
       float key=hash(cell);
       if(key>.86) {
@@ -143,11 +143,11 @@ if (skyToggle) {
         float r=length(fract(starUv)-center);
         float wid=.05+.052*key;
         float star=exp(-r*r/(wid*wid))*.19+exp(-r*12.)*.033;
-        col+=vec3(.63,.78,1.)*star*(.63+.36*sin(t*(.4+key)+key*25.))
-             *smoothstep(.073,.155,radius);
+        col+=vec3(.63,.78,1.)*star*(.63+.36*sin(t*(.051+key*.056)+key*25.))
+             *smoothstep(.154,.20,radius);
       }
-      for(int i=0;i<3;i++) col+=island(uv,galaxies[i],shapes[i]);
-      for(int i=0;i<2;i++) col+=flare(uv,novae[i]);
+      for(int i=0;i<3;i++) col+=island(uv,galaxies[i],shapes[i])*smoothstep(.153,.194,radius);
+      for(int i=0;i<2;i++) col+=flare(uv,novae[i])*smoothstep(.153,.194,radius);
       gl_FragColor=vec4(clamp(col,0.,1.),1.);
     }`;
   const fract = n => n - Math.floor(n);
@@ -157,7 +157,7 @@ if (skyToggle) {
   function uploadMotion(seconds) {
     const flowClock = seconds % 1800;
     for (let i = 0; i < 3; i++) {
-      const phase = (seconds + [8, 19, 31][i]) / [27, 36, 43][i];
+      const phase = (seconds + [42, 81, 159][i]) / [142, 190, 237][i];
       const u = fract(phase), n = Math.floor(phase) * 7 + i * 108 + 1;
       const target = i === 0 || (i === 2 && seed(n + 5) > .61);
       const x = [.25,.44,.54][i] + (seed(n) - .35) * .22;
@@ -170,7 +170,7 @@ if (skyToggle) {
       shape.set([seed(n+4)*3.14+u*.9,1.3+seed(n+5)*1.6,u*2.5+i,seed(n+6)],i*4);
     }
     for (let i = 0; i < 2; i++) {
-      const phase = (seconds + [4,17][i]) / [19,31][i];
+      const phase = (seconds + [18,87][i]) / [118,177][i];
       const u = fract(phase), n = Math.floor(phase)*11 + i*73;
       nova.set([i===0 && n%3===0 ? .106 : .15+.59*seed(n+3),
         i===0 && n%3===0 ? .121 : .12+.69*seed(n+4),
