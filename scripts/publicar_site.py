@@ -1,4 +1,5 @@
 """Build the Pages artifact without running the retired discovery pipeline."""
+import hashlib
 import json
 import re
 import shutil
@@ -62,8 +63,18 @@ if (aurora / "index.html").is_file():
         html = re.sub(r"</head>", icon_links + "</head>", html, count=1, flags=re.IGNORECASE)
         target.write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "alfa-omega-gelo.ico", output / "favicon.ico")
-    for name in ("instituicao.css", "instituicao.js", "emblema-alfa-omega.webp"):
-        shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
+    institutional_assets = ("instituicao.css", "instituicao.js", "emblema-alfa-omega.webp")
+    entry = output / "index.html"
+    entry_html = entry.read_text(encoding="utf-8")
+    for name in institutional_assets:
+        source = ROOT / "deploy" / name
+        shutil.copy2(source, output / "assets" / name)
+        # A new content hash gives the browser a new URL only when bytes change.
+        version = hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+        asset_url = "assets/" + name
+        entry_html = entry_html.replace('"' + asset_url + '"',
+                                        '"' + asset_url + '?v=' + version + '"')
+    entry.write_text(entry_html, encoding="utf-8")
     if (ROOT / "jogos").is_dir():
         shutil.copytree(ROOT / "jogos", output / "jogos", dirs_exist_ok=True)
     home_js = output / "assets" / "home.js"
