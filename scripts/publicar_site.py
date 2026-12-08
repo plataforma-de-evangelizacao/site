@@ -63,14 +63,10 @@ if (aurora / "index.html").is_file():
     shutil.copy2(ROOT / "deploy" / "negocios.html", output / "negocios.html")
     for name in ("negocios.css", "negocios.js"):
         shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
-    # Corporate pages and local-only toolkit: explicit public allowlist, no customer records.
-    for name in ("business-en.html", "business-es.html", "central-comercial.html", "central-local.html", "loja-digital.html", "ofertas-corporativas.html", "radar-autonomo.html"):
+    # Corporate public showcase only; internal CRM and radar are not deployed.
+    for name in ("business-en.html", "business-es.html", "loja-digital.html", "ofertas-corporativas.html"):
         shutil.copy2(ROOT / "deploy" / name, output / name)
     shutil.copy2(ROOT / "deploy" / "business-international.js", output / "assets" / "business-international.js")
-    shutil.copy2(ROOT / "deploy" / "radar-pncp.py", output / "radar-pncp.py")
-    shutil.copy2(ROOT / "deploy" / "radar-ted.py", output / "radar-ted.py")
-    shutil.copy2(ROOT / "deploy" / "estimador-ofertas.js", output / "assets" / "estimador-ofertas.js")
-    shutil.copy2(ROOT / "deploy" / "radar-autonomo.js", output / "assets" / "radar-autonomo.js")
     # Publish only the explicitly approved synthetic portfolio files.
     portfolio = output / "portfolio"
     portfolio.mkdir(exist_ok=True)
@@ -156,3 +152,11 @@ if shared.is_file():
             if not isinstance(item, dict) or item.get("tipo") not in {"filme", "desenho", "serie"}
         ]
         shared.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n")
+
+# Fail closed if an internal corporate artifact would enter the public Pages build.
+private_names = {"central-comercial.html", "central-local.html", "radar-autonomo.html",
+                 "radar-autonomo.js", "estimador-ofertas.js", "radar-pncp.py", "radar-ted.py",
+                 "radar_publico.py"}
+for path in output.rglob("*"):
+    if path.is_file() and (path.name in private_names or "icg-feed" in path.relative_to(output).parts):
+        raise RuntimeError("Artefato interno proibido na publicação: " + str(path.relative_to(output)))
