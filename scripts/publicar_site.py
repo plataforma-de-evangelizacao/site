@@ -64,12 +64,13 @@ if (aurora / "index.html").is_file():
     for name in ("negocios.css", "negocios.js"):
         shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
     # Corporate pages and local-only toolkit: explicit public allowlist, no customer records.
-    for name in ("business-en.html", "business-es.html", "central-comercial.html", "central-local.html", "loja-digital.html", "ofertas-corporativas.html"):
+    for name in ("business-en.html", "business-es.html", "central-comercial.html", "central-local.html", "loja-digital.html", "ofertas-corporativas.html", "radar-autonomo.html"):
         shutil.copy2(ROOT / "deploy" / name, output / name)
     shutil.copy2(ROOT / "deploy" / "business-international.js", output / "assets" / "business-international.js")
     shutil.copy2(ROOT / "deploy" / "radar-pncp.py", output / "radar-pncp.py")
     shutil.copy2(ROOT / "deploy" / "radar-ted.py", output / "radar-ted.py")
     shutil.copy2(ROOT / "deploy" / "estimador-ofertas.js", output / "assets" / "estimador-ofertas.js")
+    shutil.copy2(ROOT / "deploy" / "radar-autonomo.js", output / "assets" / "radar-autonomo.js")
     # Publish only the explicitly approved synthetic portfolio files.
     portfolio = output / "portfolio"
     portfolio.mkdir(exist_ok=True)
