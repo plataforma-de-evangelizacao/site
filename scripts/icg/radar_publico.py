@@ -98,7 +98,7 @@ def pncp_discover(state,now):
     # Rolling discovery, limited requests each cycle. Truncation is exposed, not treated as absence.
     start=(today-dt.timedelta(days=7)).strftime("%Y%m%d")
     end=today.strftime("%Y%m%d")
-    matched=0; scanned=0; truncated=False; errors=0
+    matched=0; scanned=0; truncated=False; errors=0; diagnostics=[]
     for mode in MODALITIES:
         try:
             for page in range(1,4):
@@ -115,9 +115,9 @@ def pncp_discover(state,now):
                 if not raw or isinstance(total,int) and page>=total:break
                 if page==3:truncated=True
                 time.sleep(.35)
-        except (OSError,ValueError,TypeError,KeyError):
-            errors+=1
-    return dict(provider="PNCP",discovery_errors=errors,scanned=scanned,matched=matched,truncated=truncated,coverage="5 modalidades, janela móvel de 8 dias, até 3 páginas por modalidade")
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            errors+=1;diagnostics.append({"modality":mode,"error":type(exc).__name__,"http_status":exc.code if isinstance(exc,HTTPError) else None})
+    return dict(provider="PNCP",discovery_errors=errors,scanned=scanned,matched=matched,truncated=truncated,diagnostics=diagnostics,coverage="5 modalidades, janela móvel de 8 dias, até 3 páginas por modalidade")
 def pncp_recheck(state,now,budget=60):
     # Oldest checks first, including expired records, to detect extensions; retired records are also eligible.
     rows=sorted((r for r in state.values() if r.get("provider")=="PNCP"),key=lambda r:r.get("last_checked",""))
@@ -138,21 +138,74 @@ def pncp_recheck(state,now,budget=60):
             recheck_error(row,now);errors+=1
         time.sleep(.25)
     return dict(rechecked=checked,recheck_errors=errors,not_found=missing,known=len(rows),budget=budget)
-def ted_discover(state,now):
+TED_FIELDS=("publication-number","notice-title","buyer-name","notice-type","publication-date","deadline-receipt-tender-date-lot","deadline-receipt-tender-time-lot")
+def ted_query(day):
+    stamp=day.strftime("%Y%m%d")
+    return '(publication-date >= '+stamp+' AND publication-date <= '+stamp+') AND ('+' OR '.join('FT~"'+t+'"' for t in TERMS_TED)+')'
+def ted_deadline(raw,ted):
+    # Only use an unambiguous time with an explicit timezone. Multiple lots may differ.
+    dates=set(ted.strings(raw.get("deadline-receipt-tender-date-lot")))
+    times=set(ted.strings(raw.get("deadline-receipt-tender-time-lot")))
+    if len(dates)!=1 or len(times)!=1:return None
+    date=next(iter(dates));clock=next(iter(times))
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}",date):return None
+    if not re.fullmatch(r"\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})",clock):return None
+    value=parse_dt(date+"T"+clock)
+    return now_iso(value) if value else None
+def ted_advance(cursor,today):
+    # Walk calendar partitions; restart from today after the oldest day.
+    try:day=dt.date.fromisoformat(cursor.get("day",""))
+    except (ValueError,TypeError):day=today
+    if day>today or day<today-dt.timedelta(days=7):day=today
+    page=cursor.get("page",1)
+    if type(page) is not int or not 1<=page<=150:page=1
+    return {"day":day.isoformat(),"page":page}
+def ted_discover(state,now,progress):
     ted=load_module("ted",ROOT/"deploy/radar-ted.py")
-    try:
-        today=now.date()
-        result=ted.collect(today-dt.timedelta(days=7),today,TERMS_TED,3)
-        rows=[r for x in result["opportunities"] if (r:=ted_record(x))]
-        for r in rows:upsert(state,r,now)
-        return dict(provider="TED",discovery_errors=0,matched=len(rows),scanned=result["query"]["scanned"],truncated=result["query"]["truncated"],coverage="janela móvel de 8 dias, até 3 páginas; prazos e retirada não verificados pela API")
-    except (OSError,ValueError,TypeError,KeyError):
-        return dict(provider="TED",discovery_errors=1,matched=0,scanned=0,truncated=False,coverage="consulta falhou; histórico preservado")
+    today=now.date();cursor=ted_advance(progress.get("ted",{}),today)
+    scanned=matched=errors=0;truncated=False;diagnostics=[]
+    # Always sample the latest date, then continue from the durable checkpoint.
+    def request(day,page):
+        result=ted.fetch(dict(query=ted_query(day),fields=list(TED_FIELDS),page=page,limit=100,scope="ACTIVE",paginationMode="PAGE_NUMBER",checkQuerySyntax=False))
+        if not isinstance(result,dict) or result.get("timedOut") or not isinstance(result.get("notices"),list):raise ValueError("invalid TED response")
+        return result
+    def ingest(result):
+        nonlocal scanned,matched
+        scanned+=len(result["notices"])
+        for raw in result["notices"]:
+            if not isinstance(raw,dict):continue
+            row=ted.convert(raw)
+            rec=ted_record(row)
+            if not rec:continue
+            rec["deadline"]=ted_deadline(raw,ted)
+            # A missing/ambiguous deadline must not replace an older precise deadline silently.
+            if not rec["deadline"] and rec["id"] in state:
+                rec["deadline"]=state[rec["id"]].get("deadline")
+            upsert(state,rec,now);matched+=1
+    try:ingest(request(today,1))
+    except (OSError,ValueError,TypeError,KeyError) as exc:
+        errors+=1;diagnostics.append(type(exc).__name__+(" HTTP "+str(exc.code) if isinstance(exc,HTTPError) else ""))
+    for _ in range(4):
+        day=dt.date.fromisoformat(cursor["day"]);page=cursor["page"]
+        try:
+            result=request(day,page);ingest(result)
+            total=result.get("totalNoticeCount")
+            exhausted=not result["notices"] or (isinstance(total,int) and page*100>=total)
+            if exhausted or page>=150:
+                if page>=150 and not exhausted:truncated=True
+                nextday=day-dt.timedelta(days=1)
+                cursor={"day":(today if nextday<today-dt.timedelta(days=7) else nextday).isoformat(),"page":1}
+            else:cursor={"day":day.isoformat(),"page":page+1}
+            progress["ted"]=cursor
+            time.sleep(.35)
+        except (OSError,ValueError,TypeError,KeyError) as exc:
+            errors+=1;diagnostics.append(type(exc).__name__+(" HTTP "+str(exc.code) if isinstance(exc,HTTPError) else ""));break
+    return dict(provider="TED",discovery_errors=errors,matched=matched,scanned=scanned,truncated=True,coverage="amostra recente + cursor persistente por data/página (8 dias); limite TED 15 mil por consulta; prazos inequívocos quando presentes; retirada/prorrogação por novo número ainda não resolvida",checkpoint=cursor,api_limit_reached=truncated,diagnostics=diagnostics)
 def atomic_json(path,obj):
     tmp=path.with_suffix(path.suffix+".tmp")
     tmp.write_text(json.dumps(obj,ensure_ascii=False,separators=(",",":"),allow_nan=False)+"\n",encoding="utf-8")
     os.replace(tmp,path)
-def publish(directory,state,health,now):
+def publish(directory,state,health,now,progress=None):
     directory.mkdir(parents=True,exist_ok=True)
     groups={x:[] for x in ("prazo_futuro","revalidar","expirada","retirada","suspensa")}
     for row in state.values():
@@ -174,7 +227,7 @@ def publish(directory,state,health,now):
     # Only remove old generated page files, never source records or other files.
     for path in directory.glob("*.json"):
         if re.fullmatch(r"(prazo_futuro|revalidar|expirada|retirada|suspensa)-\d+\.json",path.name) and path.name not in keep:path.unlink()
-    atomic_json(directory/"state.json",dict(schema=1,records=state))
+    atomic_json(directory/"state.json",dict(schema=1,records=state,progress=progress or {}))
     atomic_json(directory/"manifest.json",manifest)
     return manifest
 class Tests(unittest.TestCase):
@@ -206,6 +259,17 @@ class Tests(unittest.TestCase):
             self.assertEqual(len(m["groups"]["prazo_futuro"]["pages"]),3)
             self.assertEqual(sum(len(json.loads((p/f).read_text())["records"]) for f in m["groups"]["prazo_futuro"]["pages"]),143)
             self.assertEqual(len(json.loads((p/"state.json").read_text())["records"]),143)
+    def test_ted_checkpoint_and_deadline(self):
+        class Dummy:
+            @staticmethod
+            def strings(x):return x if isinstance(x,list) else [x] if isinstance(x,str) else []
+        day=self.now.date()
+        self.assertEqual(ted_advance({"day":"2026-12-06","page":5},day),{"day":"2026-12-06","page":5})
+        self.assertEqual(ted_advance({"day":"2026-11-01","page":1},day),{"day":str(day),"page":1})
+        raw={"deadline-receipt-tender-date-lot":["2026-12-09"],"deadline-receipt-tender-time-lot":["12:00:00+01:00"]}
+        self.assertEqual(ted_deadline(raw,Dummy),"2026-12-09T11:00:00+00:00")
+        raw["deadline-receipt-tender-time-lot"]=["12:00:00"]
+        self.assertIsNone(ted_deadline(raw,Dummy))
     def test_parse(self):
         self.assertEqual(parse_dt("2026-12-08T09:00:00",BR),self.now)
         self.assertIsNone(parse_dt("2026-12-08T09:00:00"))
@@ -221,8 +285,10 @@ def main():
     existing=json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"schema":1,"records":{}}
     if existing.get("schema")!=1 or not isinstance(existing.get("records"),dict):raise ValueError("Invalid existing state; refusing overwrite")
     state=existing["records"];now=dt.datetime.now(UTC)
-    health=[pncp_discover(state,now),ted_discover(state,now)]
+    progress=existing.get("progress",{})
+    if not isinstance(progress,dict):raise ValueError("Invalid progress")
+    health=[pncp_discover(state,now),ted_discover(state,now,progress)]
     health[0].update(pncp_recheck(state,now))
-    m=publish(p,state,health,now)
+    m=publish(p,state,health,now,progress)
     print(json.dumps({"total":m["total"],"health":health},ensure_ascii=False))
 if __name__=="__main__":main()
