@@ -1,0 +1,72 @@
+{
+  "natureza": "amostra editorial; revisão profissional pendente",
+  "idiomas": [
+    "pt-BR",
+    "en",
+    "es"
+  ],
+  "mensagens": {
+    "L01": {
+      "pt-BR": "Explore o catálogo de soluções digitais.",
+      "en": "Explore the digital solutions catalog.",
+      "es": "Explore el catálogo de soluciones digitales."
+    },
+    "L02": {
+      "pt-BR": "Prepare uma solicitação de projeto.",
+      "en": "Prepare a project request.",
+      "es": "Prepare una solicitud de proyecto."
+    },
+    "L03": {
+      "pt-BR": "Descreva o resultado esperado.",
+      "en": "Describe the expected outcome.",
+      "es": "Describa el resultado esperado."
+    },
+    "L04": {
+      "pt-BR": "O orçamento depende do escopo.",
+      "en": "Pricing depends on the scope.",
+      "es": "El presupuesto depende del alcance."
+    },
+    "L05": {
+      "pt-BR": "A entrega inclui revisão de qualidade.",
+      "en": "Delivery includes a quality review.",
+      "es": "La entrega incluye una revisión de calidad."
+    },
+    "L06": {
+      "pt-BR": "Não envie dados confidenciais.",
+      "en": "Do not submit confidential data.",
+      "es": "No envíe datos confidenciales."
+    },
+    "L07": {
+      "pt-BR": "A contratação ainda não está disponível.",
+      "en": "Contracting is not yet available.",
+      "es": "La contratación aún no está disponible."
+    },
+    "L08": {
+      "pt-BR": "Os exemplos utilizam dados sintéticos.",
+      "en": "The examples use synthetic data.",
+      "es": "Los ejemplos utilizan datos sintéticos."
+    }
+  },
+  "glossario": [
+    {
+      "pt-BR": "escopo",
+      "en": "scope",
+      "es": "alcance"
+    },
+    {
+      "pt-BR": "solicitação de projeto",
+      "en": "project request",
+      "es": "solicitud de proyecto"
+    },
+    {
+      "pt-BR": "revisão de qualidade",
+      "en": "quality review",
+      "es": "revisión de calidad"
+    },
+    {
+      "pt-BR": "dados sintéticos",
+      "en": "synthetic data",
+      "es": "datos sintéticos"
+    }
+  ]
+}

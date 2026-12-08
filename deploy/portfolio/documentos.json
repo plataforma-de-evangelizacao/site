@@ -1,0 +1,83 @@
+{
+  "natureza": "dados sintéticos; não documentos reais",
+  "registros": [
+    {
+      "id": "D01",
+      "item": "CAT-101",
+      "declarado": 12,
+      "conferido": 12,
+      "linha": 1,
+      "status": "ok",
+      "revisao": "conferência aritmética"
+    },
+    {
+      "id": "D02",
+      "item": "CAT-102",
+      "declarado": 5,
+      "conferido": 5,
+      "linha": 2,
+      "status": "ok",
+      "revisao": "conferência aritmética"
+    },
+    {
+      "id": "D03",
+      "item": "CAT-103",
+      "declarado": 20,
+      "conferido": 18,
+      "linha": 3,
+      "status": "divergência",
+      "revisao": "requer revisão"
+    },
+    {
+      "id": "D04",
+      "item": "CAT-104",
+      "declarado": 7,
+      "conferido": 7,
+      "linha": 4,
+      "status": "ok",
+      "revisao": "conferência aritmética"
+    },
+    {
+      "id": "D05",
+      "item": "CAT-105",
+      "declarado": null,
+      "conferido": 4,
+      "linha": 5,
+      "status": "ausente",
+      "revisao": "requer revisão"
+    },
+    {
+      "id": "D06",
+      "item": "CAT-106",
+      "declarado": 9,
+      "conferido": 9,
+      "linha": 6,
+      "status": "ok",
+      "revisao": "conferência aritmética"
+    },
+    {
+      "id": "D07",
+      "item": "CAT-107",
+      "declarado": 3,
+      "conferido": 3,
+      "linha": 7,
+      "status": "ok",
+      "revisao": "conferência aritmética"
+    },
+    {
+      "id": "D08",
+      "item": "CAT-108",
+      "declarado": 15,
+      "conferido": 15,
+      "linha": 8,
+      "status": "ok",
+      "revisao": "conferência aritmética"
+    }
+  ],
+  "resumo": {
+    "total": 8,
+    "coincidentes": 6,
+    "divergencias": 1,
+    "ausentes": 1
+  }
+}

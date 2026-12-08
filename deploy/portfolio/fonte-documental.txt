@@ -1,0 +1,8 @@
+D01 | CAT-101 | declarada=12 | conferida=12
+D02 | CAT-102 | declarada=5 | conferida=5
+D03 | CAT-103 | declarada=20 | conferida=18
+D04 | CAT-104 | declarada=7 | conferida=7
+D05 | CAT-105 | declarada=NÃO INFORMADA | conferida=4
+D06 | CAT-106 | declarada=9 | conferida=9
+D07 | CAT-107 | declarada=3 | conferida=3
+D08 | CAT-108 | declarada=15 | conferida=15

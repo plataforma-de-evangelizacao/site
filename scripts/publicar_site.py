@@ -63,6 +63,11 @@ if (aurora / "index.html").is_file():
     shutil.copy2(ROOT / "deploy" / "negocios.html", output / "negocios.html")
     for name in ("negocios.css", "negocios.js"):
         shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
+    # Publish only the explicitly approved synthetic portfolio files.
+    portfolio = output / "portfolio"
+    portfolio.mkdir(exist_ok=True)
+    for name in ("index.html", "pesquisa-b2b.csv", "documentos.csv", "documentos.json", "fonte-documental.txt", "localizacao.csv", "localizacao.json"):
+        shutil.copy2(ROOT / "deploy" / "portfolio" / name, portfolio / name)
     # Use distinct favicons for the Institution and for the Platform.
     icon_files = ("alfa-omega-gelo-16.png", "alfa-omega-gelo-32.png",
                   "alfa-omega-gelo-180.png", "alfa-omega-gelo.ico")
