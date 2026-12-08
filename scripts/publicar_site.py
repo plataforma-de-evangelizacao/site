@@ -67,6 +67,7 @@ if (aurora / "index.html").is_file():
     for name in ("business-en.html", "business-es.html", "central-comercial.html", "central-local.html", "loja-digital.html"):
         shutil.copy2(ROOT / "deploy" / name, output / name)
     shutil.copy2(ROOT / "deploy" / "business-international.js", output / "assets" / "business-international.js")
+    shutil.copy2(ROOT / "deploy" / "radar-pncp.py", output / "radar-pncp.py")
     # Publish only the explicitly approved synthetic portfolio files.
     portfolio = output / "portfolio"
     portfolio.mkdir(exist_ok=True)
