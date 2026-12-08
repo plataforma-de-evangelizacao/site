@@ -59,6 +59,10 @@ if (aurora / "index.html").is_file():
         target = "plataforma.html" if name == "index.html" else name
         (output / target).write_text(html, encoding="utf-8")
     shutil.copy2(ROOT / "deploy" / "index.html", output / "index.html")
+    # Publish the corporate showcase separately from the Platform and private business records.
+    shutil.copy2(ROOT / "deploy" / "negocios.html", output / "negocios.html")
+    for name in ("negocios.css", "negocios.js"):
+        shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
     # Use distinct favicons for the Institution and for the Platform.
     icon_files = ("alfa-omega-gelo-16.png", "alfa-omega-gelo-32.png",
                   "alfa-omega-gelo-180.png", "alfa-omega-gelo.ico")
