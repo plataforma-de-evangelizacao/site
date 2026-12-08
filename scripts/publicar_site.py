@@ -64,15 +64,16 @@ if (aurora / "index.html").is_file():
     for name in ("negocios.css", "negocios.js"):
         shutil.copy2(ROOT / "deploy" / name, output / "assets" / name)
     # Corporate pages and local-only toolkit: explicit public allowlist, no customer records.
-    for name in ("business-en.html", "business-es.html", "central-comercial.html", "central-local.html", "loja-digital.html"):
+    for name in ("business-en.html", "business-es.html", "central-comercial.html", "central-local.html", "loja-digital.html", "ofertas-corporativas.html"):
         shutil.copy2(ROOT / "deploy" / name, output / name)
     shutil.copy2(ROOT / "deploy" / "business-international.js", output / "assets" / "business-international.js")
     shutil.copy2(ROOT / "deploy" / "radar-pncp.py", output / "radar-pncp.py")
     shutil.copy2(ROOT / "deploy" / "radar-ted.py", output / "radar-ted.py")
+    shutil.copy2(ROOT / "deploy" / "estimador-ofertas.js", output / "assets" / "estimador-ofertas.js")
     # Publish only the explicitly approved synthetic portfolio files.
     portfolio = output / "portfolio"
     portfolio.mkdir(exist_ok=True)
-    for name in ("index.html", "pesquisa-b2b.csv", "documentos.csv", "documentos.json", "fonte-documental.txt", "localizacao.csv", "localizacao.json"):
+    for name in ("index.html", "pesquisa-b2b.csv", "documentos.csv", "documentos.json", "fonte-documental.txt", "localizacao.csv", "localizacao.json", "matriz-ofertas.csv", "qualidade-dados.csv", "avaliacao-ia.csv", "acessibilidade.csv"):
         shutil.copy2(ROOT / "deploy" / "portfolio" / name, portfolio / name)
     # Use distinct favicons for the Institution and for the Platform.
     icon_files = ("alfa-omega-gelo-16.png", "alfa-omega-gelo-32.png",

@@ -1,0 +1,7 @@
+"Caso","Critério","Esperado","Resposta fictícia","Resultado"
+"E01","Código exato","CAT-101","CAT-101","passou"
+"E02","Preservar ausência","não informado","12","falhou"
+"E03","Não inventar prazo","não informado","não informado","passou"
+"E04","Preservar moeda","USD","BRL","falhou"
+"E05","Preservar quantidade","8","8","passou"
+"E06","Marcar dado sintético","sintético","sintético","passou"
