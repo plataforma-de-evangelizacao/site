@@ -105,3 +105,24 @@ test('Entidades, moedas e territórios separados',()=>{
  assert.equal(compareLocal(1,100,1200).people,189n);
  assert.equal(compareLocal(2,100,391).people,9988n);
 });
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+test('Seção do Atlas em português, espanhol e inglês',()=>{
+ const html=readFileSync(new URL('../v49/atlas-solidario.html',import.meta.url),'utf8');
+ const script=readFileSync(new URL('../v49/assets/atlas-simulador.js',import.meta.url),'utf8');
+ const labels=[...html.matchAll(/data-sim="([^"]+)">([^<]+)/g)].map(([,sim,textContent])=>({dataset:{sim},textContent}));
+ const nodes=Object.fromEntries([...html.matchAll(/id="(sim-[a-z]+)" value="([0-9.]+)"/g)].map(([,id,v])=>['#'+id,{valueAsNumber:Number(v),validity:{valid:true}}]));
+ const root={querySelector:key=>nodes[key]??(nodes[key]={}),addEventListener(){}};
+ const document={documentElement:{lang:'pt-BR'},getElementById:()=>root,querySelectorAll:()=>labels};
+ const env={document,URLSearchParams,compute,money,MutationObserver:class{observe(){}}};
+ runInNewContext(script.slice(script.indexOf('const box=')),env);
+ const label=k=>labels.find(l=>l.dataset.sim===k).textContent;
+ assert.ok(label('intro').includes('hipotético'));
+ for(const [lang,count,meal] of [['en','Institutions','Meal (R$)'],['es','Instituciones','Comida (R$)'],['pt-BR','Instituições','Refeição (R$)']]){
+   document.documentElement.lang=lang;
+   env.translateSimulator();
+   assert.equal(label('count'),count);assert.equal(label('price'),meal);
+   assert.ok(labels.every(l=>l.textContent));
+   assert.equal(nodes['#sim-people'].textContent,(13698).toLocaleString(lang));
+ }
+});
