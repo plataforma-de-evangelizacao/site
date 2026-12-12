@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#045746">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Simulador de impacto • Atlas Solidário</title>
+  <meta name="description" content="Experimente cenários de economia em construções, equipamentos e manutenção e estime quantas refeições poderiam ser financiadas por dia, mês ou ano.">
+  <link rel="icon" href="./marca.svg">
+  <link rel="preload" href="./Inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./colheita.webp" as="image">
+  <link rel="stylesheet" href="./atlas.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap mast-inner">
+      <a href="../../atlas-solidario.html#simulador" aria-label="Voltar ao Atlas Solidário" class="brand"><img src="./marca.svg" width="42" height="42" alt="">Atlas Solidário</a>
+      <nav aria-label="Seções" id="sections">
+        <a href="#refeicoes" aria-current="page"><i data-i="bowl"></i>Refeições</a>
+        <a href="#templos"><i data-i="church"></i>Templos</a>
+        <a href="#campanhas"><i data-i="heart"></i>Campanhas</a>
+        <a href="#balancos"><i data-i="report"></i>Balanços</a>
+        <a href="#mundo"><i data-i="globe"></i>Mundo</a>
+      </nav>
+      <nav aria-label="Ferramentas" class="tools">
+        <button class="plain sources" data-open="sources" aria-label="Fontes e metodologia"><i data-i="book"></i><span>Fontes<span class="long"> e método</span></span></button>
+        <div class="export">
+          <button id="export" class="solid" aria-expanded="false" aria-controls="options" aria-label="Exportar cenário"><i data-i="download"></i><span>Exportar</span><i class="small" data-i="chevron"></i></button>
+          <div id="options" hidden>
+            <button id="csv"><i data-i="grid"></i>Baixar planilha CSV</button>
+            <button id="print"><i data-i="printer"></i>Imprimir ou salvar PDF</button>
+          </div>
+        </div>
+      </nav>
+    </div>
+  </header>
+  <main id="inicio" class="wrap">
+    <div class="intro">
+      <div class="title-line">
+        <h1>Simulador de impacto</h1>
+        <button class="badge" data-open="method"><i data-i="flask"></i>Cenário hipotético</button>
+      </div>
+      <p>Veja quantas refeições a economia em construções, equipamentos e manutenção poderia financiar.</p>
+    </div>
+    <noscript>Ative o JavaScript no navegador para ajustar os valores e calcular o impacto.</noscript>
+    <div class="dashboard screen" id="refeicoes">
+      <section class="card controls" aria-labelledby="params">
+        <div class="heading param-head">
+          <h2 id="params"><i data-i="sliders"></i>Parâmetros</h2>
+          <button class="reset plain" id="reset"><i data-i="reset"></i>Redefinir</button>
+        </div>
+        <div class="live-mobile"><i data-i="users"></i><span><b id="mini"></b> pessoas por dia</span></div>
+        <div class="block first" id="participation"></div>
+        <div class="block values">
+          <h3>Gastos anuais por instituição<button class="info" data-help="expenses" aria-label="Como estimar os gastos anuais?"><i data-i="info"></i></button></h3>
+          <div id="costs"></div>
+        </div>
+        <div class="block finance" id="conversion"></div>
+        <div class="daily">
+          <span id="serving-label">Refeições por pessoa/dia</span>
+          <div id="servings" class="segments" role="group" aria-labelledby="serving-label">
+            <button aria-pressed="true">1</button><button aria-pressed="false">2</button><button aria-pressed="false">3</button>
+          </div>
+        </div>
+        <p class="disclaimer"><i data-i="info"></i><span>Os valores são hipotéticos e não representam gastos ou patrimônios de instituições reais.</span></p>
+      </section>
+      <section class="hero" aria-labelledby="reach">
+        <div class="hero-copy">
+          <h2 id="reach"><i data-i="users"></i>Pessoas atendidas por&nbsp;dia</h2>
+          <strong id="people"></strong>
+          <p id="assumption"></p>
+        </div>
+      </section>
+      <div class="metrics">
+        <section class="card metric">
+          <span class="token"><i data-i="coins"></i></span>
+          <div><h2>Economia anual</h2><strong id="annual"></strong></div>
+        </section>
+        <section class="card metric">
+          <span class="token warm"><i data-i="bowl"></i></span>
+          <div><h2>Refeições por ano</h2><strong id="meals"></strong></div>
+        </section>
+      </div>
+      <section class="card projection" aria-labelledby="timeline-title">
+        <div class="heading">
+          <h2 id="timeline-title">Impacto acumulado</h2>
+          <div id="mode" class="segments" role="group" aria-label="Indicador no gráfico">
+            <button data-key="meals" aria-pressed="true">Refeições</button>
+            <button data-key="cash" aria-pressed="false">Economia</button>
+          </div>
+        </div>
+        <div class="plot">
+          <div id="axis" aria-hidden="true"></div>
+          <div class="bars" id="bars" role="group" aria-label="Acumulado até o fim de cada mês"></div>
+          <div id="tooltip" aria-hidden="true" hidden></div>
+        </div>
+        <p class="note">Projeção com a economia distribuída igualmente pelos 12 meses.</p>
+      </section>
+      <section class="card breakdown" aria-labelledby="origin">
+        <h2 id="origin">Origem da economia</h2>
+        <div class="break-body">
+          <div class="ring" aria-hidden="true">
+            <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" stroke="#edf1ee"/><g id="arcs" transform="rotate(-90 60 60)"></g></svg>
+            <div><strong id="ring-rate"></strong>economia</div>
+          </div>
+          <ul id="legend"></ul>
+        </div>
+        <p class="note" id="total-cost"></p>
+      </section>
+      <section class="card compare" aria-labelledby="compare">
+        <div class="heading">
+          <h2 id="compare">Comparação por período</h2>
+          <button class="plain more" id="more" aria-expanded="false" aria-controls="table-body"><span>Mais períodos</span><i data-i="chevron"></i></button>
+        </div>
+        <table>
+          <thead><tr><th scope="col">Período</th><th scope="col">Economia</th><th scope="col">Refeições</th></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+        <p class="note">Cada período usa sua parcela do valor anual. Só entram na conta refeições inteiras.</p>
+      </section>
+      <section class="context" aria-labelledby="world">
+        <i data-i="globe"></i>
+        <div>
+          <h2 id="world">A dimensão da fome no mundo</h2>
+          <p>Segundo a <a href="https://www.fao.org/sustainable-development-goals-data-portal/data/indicators/2.1.1-prevalence-of-undernourishment/en" target="_blank" rel="noopener noreferrer">FAO</a>, cerca de <b>645 milhões de pessoas</b> enfrentaram a fome em 2025. <span id="ratio"></span></p>
+          <p>Essa comparação mostra a escala do cenário. Financiar refeições não garante uma dieta completa nem uma redução equivalente da fome.</p>
+        </div>
+      </section>
+    </div>
+    <div id="templos" class="screen" hidden></div>
+    <div id="campanhas" class="screen" hidden></div>
+    <div id="balancos" class="screen" hidden></div>
+    <div id="mundo" class="screen" hidden></div>
+    <section id="print-notes" class="print-only"></section>
+  </main>
+  <footer class="wrap"><a href="../../atlas-solidario.html#simulador">← Voltar ao Atlas Solidário</a><button data-open="method" class="plain"><i data-i="book"></i>Como calculamos o impacto</button></footer>
+  <dialog id="details" aria-labelledby="modal-title">
+    <div class="dialog-top"><h2 id="modal-title">Fontes e metodologia</h2><button id="close" autofocus aria-label="Fechar"><i data-i="close"></i></button></div>
+    <div class="dialog-body">
+      <div class="segments" id="tabs" role="group" aria-label="Escolher conteúdo">
+        <button data-tab="sources" aria-pressed="true">Fontes públicas</button>
+        <button data-tab="method" aria-pressed="false">Como calculamos</button>
+      </div>
+      <section id="sources">
+        <p>As referências abaixo ajudam a escolher os valores da simulação. São exemplos de locais, datas e finalidades diferentes, sem correção pela inflação.</p>
+        <article>
+          <h3>Construção <small>IBGE · SINAPI · out. 2026</small></h3>
+          <p>O custo médio por m² com desoneração da folha foi de <b>R$ 2.005,57 no Brasil</b> e <b>R$ 2.141,55 em Mato Grosso</b>. Multiplique pela área de obra prevista para o ano para obter uma primeira estimativa. Um orçamento específico depende do projeto.</p>
+          <a href="https://ftp.ibge.gov.br/Precos_Custos_e_Indices_da_Construcao_Civil/Fasciculo_Indicadores_IBGE/sinapi_202610caderno.pdf#page=5" target="_blank" rel="noopener noreferrer">Consultar o SINAPI (PDF, folha 5)</a>
+        </article>
+        <article>
+          <h3>Manutenção <small>Receita Federal · 2023</small></h3>
+          <p>Em um estudo de viabilidade, a Receita estimou <b>R$ 67,22 por m² ao ano</b> para a área administrativa, ou 2,46% do valor da instalação. É uma previsão para aquele projeto. A taxa não se aplica automaticamente a outros imóveis ou aos gastos anuais em obras.</p>
+          <a href="https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/licitacoes-e-contratos/licitacoes/rfb/unidades-federativas-uf/pr/srrf09/2023/cc-01-2023/edital-e-anexos-v3/10-anexo-x-evte.pdf#page=118" target="_blank" rel="noopener noreferrer">Estudo de viabilidade (PDF, item 4.13)</a>
+        </article>
+        <article>
+          <h3>Preparo do almoço <small>MDS · MapaSAN 2022</small></h3>
+          <p>O custo médio do preparo de um almoço nos restaurantes populares pesquisados foi de <b>R$ 8,57</b>. O valor se refere ao preparo na época da pesquisa. Para uma operação real, inclua também distribuição e demais despesas locais.</p>
+          <div class="source-actions"><a href="https://www.gov.br/mds/pt-br/caisan/monitoramento-da-san/MapaSAN_2022__Anlise_Descritiva_verso_final.pdf#page=107" target="_blank" rel="noopener noreferrer">MapaSAN (PDF, p. 107)</a><button data-price="857">Simular com R$ 8,57</button></div>
+        </article>
+        <article>
+          <h3>Refeição em Cuiabá <small>Prefeitura de Cuiabá · set. 2025</small></h3>
+          <p>O Restaurante Popular informou R$ 2,00 pagos pelo usuário e R$ 11,80 de subsídio por prato. A soma, <b>R$ 13,80</b>, é uma referência local de financiamento. A simulação usa esse valor para os 365 dias, independentemente do calendário do restaurante.</p>
+          <div class="source-actions"><a href="https://www.cuiaba.mt.gov.br/noticias/restaurante-popular-fazlevantamento-de-usuarios-para-aprimorar-servico" target="_blank" rel="noopener noreferrer">Nota da Prefeitura</a><button data-price="1380">Simular com R$ 13,80</button></div>
+        </article>
+        <article>
+          <h3>Fome mundial <small>FAO · estimativa de 2025</small></h3>
+          <p>A FAO estima que <b>645 milhões</b> de pessoas enfrentaram subalimentação crônica, com intervalo de 608 a 696 milhões. O simulador usa o valor central apenas para comparar a escala do atendimento diário.</p>
+          <a href="https://www.fao.org/sustainable-development-goals-data-portal/data/indicators/2.1.1-prevalence-of-undernourishment/en" target="_blank" rel="noopener noreferrer">FAO · Indicador 2.1.1 (em inglês)</a>
+        </article>
+      <article><h3>Bens culturais e balanços</h3>
+          <p>O Iphan registra bens culturais móveis e imóveis protegidos. Verifique a titularidade, a proteção cultural e as autorizações aplicáveis antes de considerar qualquer venda.</p>
+          <a href="https://www.gov.br/iphan/pt-br/patrimonio-cultural/patrimonio-material/bens-tombados" target="_blank" rel="noopener noreferrer">Cadastro do Iphan</a>
+          <p>Consulte os documentos financeiros e as médias mensais na seção <a href="#balancos" id="to-reports">Balanços</a>
+        <a href="#mundo"><i data-i="globe"></i>Mundo</a>.</p></article>
+      </section>
+      <section id="method" hidden>
+        <p><b>Este é um exercício hipotético.</b> Os parâmetros iniciais são exemplos editáveis, inclusive o custo de R$ 12,00. O custo por m² começa na referência do SINAPI Brasil. A aba Balanços identifica as despesas publicadas e separa a redução hipotética. A participação das instituições é hipotética.</p>
+        <div id="specific"></div><div id="equations"></div>
+        <article><h3>Qual é a parcela de cada período?</h3>
+          <p>Consideramos um ano de 365 dias, 12 meses médios e semanas de 7 dias. O acumulado mensal soma frações iguais do orçamento anual. Calculamos cada período antes de arredondar, sem multiplicar valores diários truncados. Os valores em reais são arredondados para centavos.</p></article>
+        <article><h3>Quais gastos considerar?</h3>
+          <p>Informe a média anual por instituição, em reais inteiros. Conte somente a parcela das obras e compras prevista para o ano. Evite contar a mesma despesa em duas categorias. Para equipamentos, use cotações ou orçamentos próprios.</p>
+          <p>A mesma taxa de economia vale para as três categorias. Inclua apenas reduções viáveis que preservem segurança, acessibilidade e manutenção essencial. Use zero nas categorias que quiser excluir.</p></article>
+        <article><h3>Como interpretar o resultado?</h3>
+          <p>Toda a economia é destinada à alimentação neste cenário. Inclua ingredientes, preparo, transporte, equipe e distribuição no custo por refeição. Os preços do Brasil não são médias mundiais. O cálculo não modela câmbio, perdas ou capacidade de entrega separadamente.</p>
+          <p>A estimativa diária representa quantas pessoas poderiam receber a quantidade escolhida todos os dias. Não é um cadastro de beneficiários únicos e não mede a redução efetiva da fome.</p></article>
+        <article><h3>Como editar os valores?</h3><p>Arraste os controles ou digite diretamente nos campos. Use vírgula para centavos. É possível digitar até 4,7 milhões de instituições, R$ 100 milhões por categoria e R$ 1.000 por refeição. Os valores ficam só nesta página e voltam ao exemplo inicial ao recarregar.</p></article>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-top"><h2 id="help-title"></h2><button id="close-help" aria-label="Fechar" autofocus><i data-i="close"></i></button></div>
+    <div class="dialog-body"><p id="help-copy"></p><button class="plain" id="learn"><i data-i="book"></i>Fontes e metodologia</button></div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <div id="announcement" class="sr" aria-live="polite"></div>
+</body>
+</html>
